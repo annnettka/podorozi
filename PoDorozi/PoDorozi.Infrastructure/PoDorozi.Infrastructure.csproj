@@ -6,4 +6,9 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\PoDorozi.Application\PoDorozi.Application.csproj" />
+    <ProjectReference Include="..\PoDorozi.Domain\PoDorozi.Domain.csproj" />
+  </ItemGroup>
+
 </Project>

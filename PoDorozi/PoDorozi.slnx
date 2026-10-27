@@ -1,1 +1,6 @@
-<Solution />
+<Solution>
+  <Project Path="PoDorozi.Api/PoDorozi.Api.csproj" />
+  <Project Path="PoDorozi.Application/PoDorozi.Application.csproj" />
+  <Project Path="PoDorozi.Domain/PoDorozi.Domain.csproj" />
+  <Project Path="PoDorozi.Infrastructure/PoDorozi.Infrastructure.csproj" />
+</Solution>
