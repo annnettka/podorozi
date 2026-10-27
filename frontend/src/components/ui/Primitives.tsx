@@ -16,12 +16,14 @@ export function Loading({ label = 'Завантажуємо…' }: { label?: str
 export function ErrorState({ error, retry }: { error: Error; retry?: () => void }) {
   return <div className="error-state" role="alert"><AlertCircle size={22} /><div><strong>Не вдалося завантажити</strong><p>{error.message}</p>{retry && <button className="text-button" onClick={retry}>Спробувати ще раз <ArrowUpRight size={16} /></button>}</div></div>;
 }
-export function EmptyState({ title, description, children }: { title: string; description: string; children?: ReactNode }) {
-  return <div className="empty-state"><span className="empty-icon"><Route size={30} strokeWidth={1.4} /></span><h3>{title}</h3><p>{description}</p>{children}</div>;
+export function EmptyState({ title, description, children, compact = false }: { title: string; description: string; children?: ReactNode; compact?: boolean }) {
+  return <div className={`empty-state ${compact ? 'empty-compact' : ''}`}><span className="empty-icon"><Route size={30} strokeWidth={1.4} /></span><h3>{title}</h3><p>{description}</p>{children}</div>;
 }
 export function AuthGate({ children }: { children: ReactNode }) {
-  const { user, loading, error, status, errorCode, login } = useAuth();
+  const { user, loading, error, status, errorCode, login, completedDeletion, acknowledgeDeletion } = useAuth();
+  const [completionError, setCompletionError] = useState(''); const [creating, setCreating] = useState(false);
   if (loading) return <Loading label="Перевіряємо обліковий запис…" />;
+  if (completedDeletion) return <section className="auth-gate"><h2>Акаунт видалено</h2><p>Сервер підтвердив завершення обробки. Персональний профіль, Telegram-прив’язку й сесії видалено. У спільній історії залишилися лише структурні записи без зв’язку з вашим акаунтом.</p><p>Повторний вхід створить новий акаунт.</p><button className="button secondary" disabled={creating} onClick={async () => { setCreating(true); setCompletionError(''); try { await acknowledgeDeletion(); } catch (e) { setCompletionError(e instanceof Error ? e.message : 'Не вдалося продовжити. Спробуйте ще раз.'); } finally { setCreating(false); } }}>Створити новий акаунт</button>{completionError && <p className="form-error" role="alert">{completionError}</p>}</section>;
   if (user) return children;
   const configuredUrl = import.meta.env.VITE_TELEGRAM_APP_URL as string | undefined;
   const appUrl = configuredUrl && /^https:\/\/t\.me\/[a-zA-Z0-9_/?=&-]+$/.test(configuredUrl) ? configuredUrl : null;

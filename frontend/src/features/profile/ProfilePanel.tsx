@@ -1,23 +1,28 @@
 import { PreferencesPanel } from './PreferencesPanel';
 import { VehiclesPanel } from './VehiclesPanel';
-import { ChevronDown, Link2, LogOut, Shield, Star } from 'lucide-react';
-import { useState } from 'react';
+import { DeletionAdminPanel } from './DeletionAdminPanel';
+import { DeletionRequestPanel } from './DeletionRequestPanel';
+import { CarFront, ChevronDown, Link2, LogOut, Settings, Shield, UserRound } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { useId, useState } from 'react';
 import { useAuth } from '../auth/AuthProvider';
 import { Avatar } from '../../components/ui/Primitives';
-import { KYIV, tripDate } from '../../shared/dates';
-import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
-import { api } from '../../services/api';
-
-const sections = [
-  { id: 'rating', icon: Star, title: 'Оцінки та відгуки', detail: 'Система відгуків ще не впроваджена. Зараз оцінок немає.' },
-  { id: 'safety', icon: Shield, title: 'Безпека в дорозі', detail: 'Домовляйтеся про зрозуміле місце зустрічі. Повідомте близьким про маршрут. Прив’язка Telegram підтверджує доступ до облікового запису, але не є перевіркою документів чи особи.' },
-];
+function Section({ title, icon, children }: { title: string; icon: ReactNode; children: ReactNode }) {
+  const [open, setOpen] = useState(false); const id = useId();
+  return <section className="profile-disclosure"><button className="profile-section-toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen(v => !v)}>{icon}<span>{title}</span><ChevronDown size={18} className={open ? 'rotated' : ''} /></button>{open && <div id={id} className="profile-section-body">{children}</div>}</section>;
+}
+export function supportLink(raw: string | undefined) {
+  try { const url = new URL(raw ?? ''); return url.protocol === 'https:' && !url.username && !url.password ? url.href : null; } catch { return null; }
+}
 export function ProfilePanel() {
-  const { user, logout } = useAuth(); const [open, setOpen] = useState<string | null>(null); const [error, setError] = useState(''); const [leaving, setLeaving] = useState(false);
-  const activity = useQuery({ queryKey: ['profile-activity', user?.id], enabled: Boolean(user), queryFn: async () => {
-    const [trips, requests] = await Promise.all([api.journeys('upcoming', 1), api.rideRequests({ page: 1 }, true)]); return { trips: trips.totalCount, requests: requests.totalCount };
-  } });
+  const { user, logout } = useAuth(); const [error, setError] = useState(''); const [leaving, setLeaving] = useState(false);
   if (!user) return null;
-  return <div className="profile-grid"><section className="profile-summary"><Avatar large name={user.displayName} src={user.photoUrl} /><h2>{user.displayName}</h2>{user.username && <p className="username">@{user.username}</p>}{user.telegramLinked && <span className="linked-badge"><Link2 size={15} />Telegram підключено</span>}<div className="profile-activity"><Link to="/my-trips"><strong>{activity.data?.trips ?? "—"}</strong><span>Майбутні поїздки</span></Link><Link to="/requests"><strong>{activity.data?.requests ?? "—"}</strong><span>Активні запити</span></Link></div>{activity.isError && <button className="text-button" onClick={() => void activity.refetch()}>Оновити мої плани</button>}<div className="profile-role-actions"><Link className="button primary" to="/requests/new">Я пасажир</Link><Link className="button secondary" to="/create-trip">Їду своїм авто</Link></div><dl className="account-info"><div><dt>З нами з</dt><dd>{tripDate(user.createdAt)} {new Intl.DateTimeFormat('uk-UA', { timeZone: KYIV, year: 'numeric' }).format(new Date(user.createdAt))}</dd></div><div><dt>Обліковий запис</dt><dd className="account-id">{user.id}</dd></div></dl><p className="small-muted">Дані профілю отримані під час підтвердженого входу через Telegram.</p><button className="text-button logout" disabled={leaving} onClick={async () => { setLeaving(true); try { await logout(); } catch { setError('Не вдалося вийти. Спробуйте ще раз.'); } finally { setLeaving(false); } }}><LogOut size={17} />{leaving ? 'Виходимо…' : 'Вийти з облікового запису'}</button>{error && <p role="alert" className="form-error">{error}</p>}</section><div className="profile-sections"><section className="mobility-card"><h2>Район і приватність</h2><PreferencesPanel /></section><div id="vehicles"><VehiclesPanel /></div><Link className="button secondary" to="/my-trips">Поїздки та бронювання</Link><Link className="button secondary" to="/inbox">Вхідні</Link>{sections.map(({ id, icon: Icon, title, detail }) => <section className="profile-section" key={id}><button aria-expanded={open === id} aria-controls={`panel-${id}`} onClick={() => setOpen(open === id ? null : id)}><span className="setting-icon"><Icon size={21} strokeWidth={1.5} /></span><span>{title}{id !== 'safety' && <small>Незабаром</small>}</span><ChevronDown size={18} className={open === id ? 'rotated' : ''} /></button>{open === id && <p id={`panel-${id}`}>{detail}</p>}</section>)}</div></div>;
+  const support = supportLink(import.meta.env.VITE_SUPPORT_URL);
+  return <div className="profile-compact"><section className="profile-identity"><Avatar large name={user.displayName} src={user.photoUrl} /><div><h2>{user.displayName}</h2>{user.username && <p>@{user.username}</p>}{user.telegramLinked && <span className="linked-badge"><Link2 size={14} />Telegram підключено</span>}</div></section>
+    <section className="profile-district"><PreferencesPanel districtOnly /></section>
+    <div className="profile-options"><Section title="Мої автомобілі" icon={<CarFront size={21} />}><VehiclesPanel embedded /></Section>
+      <Section title="Налаштування" icon={<Settings size={21} />}><PreferencesPanel settingsOnly /><DeletionRequestPanel /><DeletionAdminPanel /></Section>
+      <Section title="Безпека й підтримка" icon={<Shield size={21} />}><ul className="safety-tips"><li>Зустрічайтеся у зрозумілому публічному місці.</li><li>Перевіряйте авто й домовленості перед поїздкою.</li><li>Небажаний контакт можна заблокувати в його профілі.</li></ul>{support ? <a className="button secondary" href={support} target="_blank" rel="noopener noreferrer">Написати підтримці</a> : <p className="field-hint">Контакт підтримки ще не налаштовано.</p>}<details className="preference-help"><summary>Не надходять сповіщення?</summary><p>Перевірте налаштування вище й натисніть Start у чаті бота. Вхідні в застосунку працюють незалежно від сповіщень бота.</p></details></Section>
+      <Section title="Обліковий запис" icon={<UserRound size={21} />}><button className="text-button logout" disabled={leaving} onClick={async () => { setLeaving(true); try { await logout(); } catch { setError('Не вдалося вийти. Спробуйте ще раз.'); } finally { setLeaving(false); } }}><LogOut size={17} />{leaving ? 'Виходимо…' : 'Вийти'}</button>{error && <p role="alert" className="form-error">{error}</p>}</Section>
+    </div></div>;
 }

@@ -5,9 +5,11 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using PoDorozi.Api;
 using PoDorozi.Application;
 using PoDorozi.Infrastructure;
+using PoDorozi.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddInfrastructure(builder.Configuration);
@@ -108,8 +110,12 @@ api.MapGet("/users/me", async (IIdentityService identity, ClaimsPrincipal user, 
 api.MapGet("/locations", async (ITripRepository repo, CancellationToken ct) => Results.Ok(await repo.Locations(ct)));
 api.MapGet("/trips", async ([AsParameters] TripQuery query, ITripRepository repo, TimeProvider clock, CancellationToken ct) =>
     Results.Ok(await repo.List(query.Filter(), null, clock.GetUtcNow(), ct)));
-api.MapGet("/trips/{id:guid}", async (Guid id, ITripRepository repo, CancellationToken ct) =>
-    await repo.Find(id, ct) is { } trip ? Results.Ok(trip) : Results.NotFound());
+api.MapGet("/trips/{id:guid}", async (Guid id, ITripRepository repo, AppDbContext db, ClaimsPrincipal principal, CancellationToken ct) => {
+    Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var viewer);
+    var visible = await db.Trips.AnyAsync(t => t.Id == id && ((t.Driver.DeletionRequestedAt == null && !t.Driver.IsDeleted) || t.DriverId == viewer ||
+        db.Bookings.Any(b => b.TripId == id && b.PassengerId == viewer) || db.Conversations.Any(c => c.TripId == id && c.PassengerId == viewer) || db.TripOffers.Any(o => o.TripId == id && o.RideRequest.PassengerId == viewer)), ct);
+    return visible && await repo.Find(id, ct) is {} trip ? Results.Ok(trip) : Results.NotFound();
+});
 api.MapPost("/trips", async (CreateTripRequest input, TripService service, ClaimsPrincipal user, CancellationToken ct) =>
 {
     var trip = await service.Create(CurrentUser.Id(user), input, ct);
@@ -126,8 +132,11 @@ api.MapGet("/ride-requests", async ([AsParameters] TripQuery query, IRideRequest
     Results.Ok(await repo.List(query.Filter(), CurrentUser.Id(user), false, clock.GetUtcNow(), ct))).RequireAuthorization();
 api.MapGet("/users/me/ride-requests", async ([AsParameters] TripQuery query, IRideRequestRepository repo, ClaimsPrincipal user, TimeProvider clock, CancellationToken ct) =>
     Results.Ok(await repo.List(query.Filter(), CurrentUser.Id(user), true, clock.GetUtcNow(), ct))).RequireAuthorization();
-api.MapGet("/ride-requests/{id:guid}", async (Guid id, IRideRequestRepository repo, CancellationToken ct) =>
-    await repo.Find(id, ct) is { } request ? Results.Ok(request) : Results.NotFound()).RequireAuthorization();
+api.MapGet("/ride-requests/{id:guid}", async (Guid id, IRideRequestRepository repo, AppDbContext db, ClaimsPrincipal principal, CancellationToken ct) => {
+    var viewer = CurrentUser.Id(principal);
+    var visible = await db.RideRequests.AnyAsync(r => r.Id == id && ((r.Passenger.DeletionRequestedAt == null && !r.Passenger.IsDeleted) || r.PassengerId == viewer || db.TripOffers.Any(o => o.RideRequestId == id && o.Trip.DriverId == viewer)), ct);
+    return visible && await repo.Find(id, ct) is {} request ? Results.Ok(request) : Results.NotFound();
+}).RequireAuthorization();
 api.MapPost("/ride-requests/{id:guid}/cancel", async (Guid id, IRideRequestRepository repo, ClaimsPrincipal user, CancellationToken ct) =>
     await repo.Cancel(id, CurrentUser.Id(user), ct) ? Results.NoContent() : Results.NotFound()).RequireAuthorization();
 api.MapMobility();

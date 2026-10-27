@@ -75,3 +75,10 @@ See [Sprint 3](sprint-3.md) for district classification, vehicle ownership, book
 ## Navigation and Inbox
 
 [Current navigation/inbox implementation](navigation-inbox.md) adds user-owned SQL projections over existing bookings, offers, conversations and notifications. Summary is one aggregate query; a paged inbox needs two queries without per-item entity loading. ReadAt persists in the existing Notifications table, bounded by a detail response timestamp. Unread events and pending decisions are counted independently. Journeys unify owned driver trips and passenger bookings without changing their business transitions. No schema migration is needed.
+
+
+## Focused UX simplification
+
+The [UX iteration](ux-simplification.md) folds resolved trip updates into authorized conversations while retaining unresolved decisions. Human message previews are participant-only and have their own timestamp. Upcoming journeys now include pending passenger bookings; direct message links require an existing conversation. Conversation metadata exposes permission/status separately from human messages.
+
+The subsequent [account deletion lifecycle](account-deletion.md) adds explicit consent, cancellation, background processing and server-authorized administration, transactional erasure and per-context structural history placeholders. Account advisory locks precede trip/request locks across account writers. Legacy queue-only rows require renewed confirmation. Shared records are pruned once no identifiable participant remains; completed/cancelled receipts expire after 30 days.

@@ -6,6 +6,11 @@ namespace PoDorozi.Infrastructure.Persistence;
 public sealed class BookingService(AppDbContext db, ITripRepository trips, TimeProvider clock) : IBookingService
 {
     private DateTimeOffset Now => clock.GetUtcNow();
+    private async Task LockAccounts(Guid trip, Guid user, Guid? passenger, bool allowPending, CancellationToken ct)
+    {
+        var driver = await db.Trips.Where(t => t.Id == trip).Select(t => (Guid?)t.DriverId).SingleOrDefaultAsync(ct) ?? throw new OperationException(404, "Поїздку не знайдено.");
+        await AccountGuard.Lock(db, passenger is {} p ? [user, driver, p] : [user, driver], allowPending, ct);
+    }
     // Every seat-changing operation takes the same trip lock, then (if needed) request lock.
     private async Task<Trip> LockTrip(Guid id, CancellationToken ct) =>
         await db.Trips.FromSqlInterpolated($"SELECT * FROM \"Trips\" WHERE \"Id\" = {id} FOR UPDATE").SingleOrDefaultAsync(ct)
@@ -19,13 +24,14 @@ public sealed class BookingService(AppDbContext db, ITripRepository trips, TimeP
     private async Task<BookingDto> Dto(Booking b, CancellationToken ct)
     {
         var p = await db.Users.AsNoTracking().SingleAsync(u => u.Id == b.PassengerId, ct);
-        return new(b.Id, (await trips.Find(b.TripId, ct))!, new(p.Id, p.DisplayName, p.PhotoUrl), b.Seats, b.Message, b.Status.ToString(), b.CreatedAt);
+        return new(b.Id, (await trips.Find(b.TripId, ct))!, new(p.Id, p.DeletionRequestedAt != null ? "Профіль недоступний" : p.DisplayName, p.DeletionRequestedAt != null ? null : p.PhotoUrl), b.Seats, p.DeletionRequestedAt != null ? null : b.Message, b.Status.ToString(), b.CreatedAt);
     }
     public async Task<BookingDto> Request(Guid user, Guid trip, BookingInput input, CancellationToken ct)
     {
         var message = MobilityRules.Text(input.Message, 500);
         if (input.Seats is < 1 or > 8 || input.SubmissionKey == Guid.Empty) throw new OperationException(400, "Вкажіть 1–8 місць і ключ запиту.");
         await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await LockAccounts(trip, user, null, false, ct);
         var t = await LockTrip(trip, ct);
         if (t.DriverId == user) throw new OperationException(400, "Не можна бронювати власну поїздку.");
         var b = await db.Bookings.SingleOrDefaultAsync(b => b.PassengerId == user && b.SubmissionKey == input.SubmissionKey, ct)
@@ -65,7 +71,9 @@ public sealed class BookingService(AppDbContext db, ITripRepository trips, TimeP
     {
         var reference = await db.Bookings.AsNoTracking().SingleOrDefaultAsync(b => b.Id == id && (b.PassengerId == user || b.Trip.DriverId == user), ct)
             ?? throw new OperationException(404, "Бронювання не знайдено.");
-        await using var tx = await db.Database.BeginTransactionAsync(ct); var t = await LockTrip(reference.TripId, ct);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await LockAccounts(reference.TripId, user, reference.PassengerId, action != "confirm", ct);
+        var t = await LockTrip(reference.TripId, ct);
         var b = await db.Bookings.SingleAsync(b => b.Id == id, ct);
         var next = action switch { "confirm" when user == t.DriverId => BookingStatus.Confirmed, "reject" when user == t.DriverId => BookingStatus.Rejected,
             "cancel" => BookingStatus.Cancelled, _ => throw new OperationException(403, "Ця дія недоступна.") };
@@ -81,7 +89,10 @@ public sealed class BookingService(AppDbContext db, ITripRepository trips, TimeP
     }
     public async Task CancelTrip(Guid user, Guid trip, CancellationToken ct)
     {
-        await using var tx = await db.Database.BeginTransactionAsync(ct); var t = await LockTrip(trip, ct);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var participants = await db.Bookings.Where(b => b.TripId == trip && (b.Status == BookingStatus.Pending || b.Status == BookingStatus.Confirmed)).Select(b => b.PassengerId)
+            .Union(db.TripOffers.Where(o => o.TripId == trip && (o.Status == OfferStatus.Pending || o.Status == OfferStatus.Accepted)).Select(o => o.RideRequest.PassengerId)).ToListAsync(ct);
+        await AccountGuard.Lock(db, participants.Append(user), true, ct); var t = await LockTrip(trip, ct);
         if (t.DriverId != user) throw new OperationException(404, "Поїздку не знайдено.");
         if (t.Status == TripStatus.Cancelled) return; Active(t); t.Cancel();
         var bookings = await db.Bookings.Where(b => b.TripId == trip && (b.Status == BookingStatus.Pending || b.Status == BookingStatus.Confirmed)).ToListAsync(ct);
@@ -93,12 +104,14 @@ public sealed class BookingService(AppDbContext db, ITripRepository trips, TimeP
     private async Task<OfferDto> Dto(TripOffer o, CancellationToken ct)
     {
         var r = await db.RideRequests.Include(x => x.Passenger).AsNoTracking().SingleAsync(x => x.Id == o.RideRequestId, ct);
-        return new(o.Id, r.Id, (await trips.Find(o.TripId, ct))!, new(r.PassengerId, r.Passenger.DisplayName, r.Passenger.PhotoUrl), r.Seats, o.Message, o.Status.ToString(), o.BookingId);
+        return new(o.Id, r.Id, (await trips.Find(o.TripId, ct))!, new(r.PassengerId, r.Passenger.DeletionRequestedAt != null ? "Профіль недоступний" : r.Passenger.DisplayName, r.Passenger.DeletionRequestedAt != null ? null : r.Passenger.PhotoUrl), r.Seats, r.Passenger.DeletionRequestedAt != null ? null : o.Message, o.Status.ToString(), o.BookingId);
     }
     public async Task<OfferDto> Offer(Guid user, Guid request, OfferInput input, CancellationToken ct)
     {
         var message = MobilityRules.Text(input.Message, 500);
-        await using var tx = await db.Database.BeginTransactionAsync(ct); var t = await LockTrip(input.TripId, ct);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var passenger = await db.RideRequests.Where(r => r.Id == request).Select(r => (Guid?)r.PassengerId).SingleOrDefaultAsync(ct) ?? throw new OperationException(404, "Запит не знайдено.");
+        await LockAccounts(input.TripId, user, passenger, false, ct); var t = await LockTrip(input.TripId, ct);
         if (t.DriverId != user) throw new OperationException(404, "Власну поїздку не знайдено.");
         var r = await db.RideRequests.FromSqlInterpolated($"SELECT * FROM \"RideRequests\" WHERE \"Id\" = {request} FOR UPDATE").SingleOrDefaultAsync(ct)
             ?? throw new OperationException(404, "Запит не знайдено.");
@@ -117,7 +130,8 @@ public sealed class BookingService(AppDbContext db, ITripRepository trips, TimeP
     {
         var reference = await db.TripOffers.AsNoTracking().SingleOrDefaultAsync(o => o.Id == id && o.RideRequest.PassengerId == user, ct)
             ?? throw new OperationException(404, "Пропозицію не знайдено.");
-        await using var tx = await db.Database.BeginTransactionAsync(ct); var t = await LockTrip(reference.TripId, ct);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await LockAccounts(reference.TripId, user, null, !accept, ct); var t = await LockTrip(reference.TripId, ct);
         var r = await db.RideRequests.FromSqlInterpolated($"SELECT * FROM \"RideRequests\" WHERE \"Id\" = {reference.RideRequestId} FOR UPDATE").SingleAsync(ct);
         var o = await db.TripOffers.SingleAsync(o => o.Id == id, ct); var next = accept ? OfferStatus.Accepted : OfferStatus.Rejected;
         if (o.Status == next) return await Dto(o, ct);

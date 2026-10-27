@@ -11,6 +11,9 @@ public sealed class User
     public District? PreferredDistrict { get; set; }
     public bool AllowTelegramContact { get; set; }
     public bool NotificationsEnabled { get; set; }
+    public DateTimeOffset? DeletionRequestedAt { get; set; }
+    // Structural history placeholders have no login or personal profile.
+    public bool IsDeleted { get; set; }
 }
 
 public sealed class ExternalLogin

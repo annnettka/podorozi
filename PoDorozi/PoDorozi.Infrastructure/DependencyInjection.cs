@@ -28,8 +28,10 @@ public static class DependencyInjection
         services.AddScoped<IBookingService, BookingService>();
         services.AddScoped<ICommunicationService, CommunicationService>();
         services.AddScoped<IInboxService, InboxService>();
+        services.AddScoped<IAccountRequests, AccountRequests>();
         services.AddHttpClient<TelegramDelivery>(c => c.Timeout = TimeSpan.FromSeconds(10)).RemoveAllLoggers();
         services.AddHostedService<NotificationWorker>();
+        services.AddHostedService<AccountDeletionWorker>();
         return services;
     }
 }

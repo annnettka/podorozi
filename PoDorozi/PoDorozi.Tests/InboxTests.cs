@@ -59,15 +59,18 @@ public sealed class InboxTests(PostgresFixture fixture)
         Assert.Equal(1, (await d.GetFromJsonAsync<InboxSummaryDto>("/api/v1/inbox/summary"))!.UnreadCount);
         Assert.Equal(1, await db.Notifications.CountAsync(n => n.UserId == du.Id && n.ReadAt != null));
         Assert.Equal(0, (await x.GetFromJsonAsync<InboxSummaryDto>("/api/v1/inbox/summary"))!.UnreadCount);
+        var legacy = new Notification { UserId = du.Id, Target = $"conversation_{Guid.NewGuid()}", Text = "Збережена подія", CreatedAt = DateTimeOffset.UtcNow };
+        db.Notifications.Add(legacy); await db.SaveChangesAsync();
+        (await d.PostAsJsonAsync("/api/v1/inbox/read", new InboxReadInput(legacy.Target, DateTimeOffset.UtcNow))).EnsureSuccessStatusCode(); await db.Entry(legacy).ReloadAsync(); Assert.NotNull(legacy.ReadAt);
     }
-    [PostgresFact] public async Task Conversation_events_are_grouped_without_duplicate_unread_counts_or_message_previews()
+    [PostgresFact] public async Task Conversation_events_are_grouped_with_real_participant_message_previews()
     {
         using var f = fixture.Factory.WithWebHostBuilder(_ => {}); var (d, _) = await Actor(f); var (p, pu) = await Actor(f); using var driver = d; using var passenger = p;
         var t = await Trip(d); await Book(p, t.Id); var c = await Post<ConversationDto>(p, "/conversations", new ConversationInput(t.Id, pu.Id));
         for (var i = 0; i < 3; i++) await Post<MessageDto>(p, $"/conversations/{c.Id}/messages", new MessageInput("Приватне повідомлення " + i, Guid.NewGuid()));
         Assert.Equal(4, (await d.GetFromJsonAsync<InboxSummaryDto>("/api/v1/inbox/summary"))!.UnreadCount);
         var inbox = (await d.GetFromJsonAsync<PageDto<InboxItemDto>>("/api/v1/inbox?filter=all"))!; Assert.Equal(2, inbox.TotalCount); Assert.Equal(2, inbox.Items.Select(x => x.Target).Distinct().Count());
-        var chat = Assert.Single(inbox.Items, x => x.Kind == "conversation"); Assert.Equal(3, chat.UnreadCount); Assert.DoesNotContain("Приватне", chat.Preview);
+        var chat = Assert.Single(inbox.Items, x => x.Kind == "conversation"); Assert.Equal(3, chat.UnreadCount); Assert.Equal("Приватне повідомлення 2", chat.Preview); Assert.NotNull(chat.LastMessageAt);
         var messages = (await d.GetFromJsonAsync<PageDto<MessageDto>>($"/api/v1/conversations/{c.Id}/messages"))!; Assert.NotNull(messages.ObservedAt);
         (await d.PostAsJsonAsync("/api/v1/inbox/read", new InboxReadInput(chat.Target, messages.ObservedAt!.Value))).EnsureSuccessStatusCode(); Assert.Equal(1, (await d.GetFromJsonAsync<InboxSummaryDto>("/api/v1/inbox/summary"))!.UnreadCount);
         Assert.True(Assert.Single((await p.GetFromJsonAsync<PageDto<JourneyDto>>("/api/v1/users/me/journeys?view=pending"))!.Items).CanMessage);
@@ -105,11 +108,51 @@ public sealed class InboxTests(PostgresFixture fixture)
         (await d.PostAsync($"/api/v1/bookings/{confirmed.Id}/confirm", null)).EnsureSuccessStatusCode();
         var next = (await p.GetFromJsonAsync<JourneyDto>("/api/v1/users/me/next-trip"))!; Assert.Equal(confirmed.Id, next.BookingId); Assert.Equal("Confirmed", next.Status);
         Assert.Equal(first.Id, (await d.GetFromJsonAsync<JourneyDto>("/api/v1/users/me/next-trip"))!.TripId);
-        Assert.Single((await p.GetFromJsonAsync<PageDto<JourneyDto>>("/api/v1/users/me/journeys?view=upcoming"))!.Items);
+        Assert.Equal(2, (await p.GetFromJsonAsync<PageDto<JourneyDto>>("/api/v1/users/me/journeys?view=upcoming"))!.Items.Count);
         Assert.Equal(pending.Id, Assert.Single((await p.GetFromJsonAsync<PageDto<JourneyDto>>("/api/v1/users/me/journeys?view=pending"))!.Items).BookingId);
         (await p.PostAsync($"/api/v1/bookings/{pending.Id}/cancel", null)).EnsureSuccessStatusCode();
         Assert.Single((await p.GetFromJsonAsync<PageDto<JourneyDto>>("/api/v1/users/me/journeys?view=history"))!.Items);
         Assert.Empty((await x.GetFromJsonAsync<PageDto<JourneyDto>>("/api/v1/users/me/journeys"))!.Items);
+    }
+    [PostgresFact] public async Task Messenger_groups_resolved_updates_but_preserves_unresolved_decisions()
+    {
+        using var f = fixture.Factory.WithWebHostBuilder(_ => {}); var (d, _) = await Actor(f); var (p, pu) = await Actor(f); var (x, _) = await Actor(f); using var driver = d; using var passenger = p; using var stranger = x;
+        var t = await Trip(d); var b = await Book(p, t.Id); var c = await Post<ConversationDto>(p, "/conversations", new ConversationInput(t.Id, pu.Id));
+        await Post<MessageDto>(p, $"/conversations/{c.Id}/messages", new MessageInput("Буду біля входу.", Guid.NewGuid()));
+        var initial = (await d.GetFromJsonAsync<PageDto<InboxItemDto>>("/api/v1/inbox?filter=all"))!; Assert.Equal(2, initial.TotalCount); Assert.Single(initial.Items, i => i.Actionable);
+        var context = (await d.GetFromJsonAsync<ConversationDetailsDto>($"/api/v1/conversations/{c.Id}"))!; Assert.True(context.CanSend); Assert.Equal("Pending", context.BookingStatus); Assert.True(context.IsDriver);
+        (await d.PostAsJsonAsync("/api/v1/inbox/read", new InboxReadInput($"conversation_{c.Id}", context.ObservedAt))).EnsureSuccessStatusCode();
+        Assert.Equal(new InboxSummaryDto(1, 1), await d.GetFromJsonAsync<InboxSummaryDto>("/api/v1/inbox/summary"));
+        (await d.PostAsync($"/api/v1/bookings/{b.Id}/confirm", null)).EnsureSuccessStatusCode();
+        var grouped = (await d.GetFromJsonAsync<PageDto<InboxItemDto>>("/api/v1/inbox"))!; var row = Assert.Single(grouped.Items); Assert.Equal("conversation", row.Kind); Assert.Equal("Буду біля входу.", row.Preview); Assert.True(row.HasSystemUpdate);
+        Assert.Equal((await d.GetFromJsonAsync<InboxSummaryDto>("/api/v1/inbox/summary"))!.UnreadCount, row.UnreadCount);
+        var personal = Assert.Single((await p.GetFromJsonAsync<PageDto<InboxItemDto>>("/api/v1/inbox"))!.Items); Assert.True(personal.OwnMessage); Assert.True(personal.HasSystemUpdate);
+        var passengerContext = (await p.GetFromJsonAsync<ConversationDetailsDto>($"/api/v1/conversations/{c.Id}"))!; Assert.Equal("Confirmed", passengerContext.BookingStatus); Assert.NotEmpty(passengerContext.Updates);
+        (await p.PostAsJsonAsync("/api/v1/inbox/read", new InboxReadInput(personal.Target, passengerContext.ObservedAt))).EnsureSuccessStatusCode(); Assert.Equal(0, (await p.GetFromJsonAsync<InboxSummaryDto>("/api/v1/inbox/summary"))!.UnreadCount);
+        Assert.Equal(HttpStatusCode.NotFound, (await x.GetAsync($"/api/v1/conversations/{c.Id}")).StatusCode);
+        (await d.PutAsJsonAsync($"/api/v1/users/{pu.Id}/block", new { blocked = true })).EnsureSuccessStatusCode(); Assert.False((await p.GetFromJsonAsync<ConversationDetailsDto>($"/api/v1/conversations/{c.Id}"))!.CanSend);
+    }
+    [PostgresFact] public async Task Journey_message_link_requires_an_existing_permitted_conversation()
+    {
+        using var f = fixture.Factory.WithWebHostBuilder(_ => {}); var (d, _) = await Actor(f); var (p, pu) = await Actor(f); using var driver = d; using var passenger = p;
+        var t = await Trip(d); await Book(p, t.Id);
+        var before = Assert.Single((await p.GetFromJsonAsync<PageDto<JourneyDto>>("/api/v1/users/me/journeys?view=upcoming"))!.Items); Assert.Equal("Pending", before.Status); Assert.Null(before.ConversationId);
+        var c = await Post<ConversationDto>(p, "/conversations", new ConversationInput(t.Id, pu.Id));
+        Assert.Equal(c.Id, Assert.Single((await p.GetFromJsonAsync<PageDto<JourneyDto>>("/api/v1/users/me/journeys"))!.Items).ConversationId);
+        var own = Assert.Single((await d.GetFromJsonAsync<PageDto<JourneyDto>>("/api/v1/users/me/journeys"))!.Items); Assert.Equal(c.Id, own.ConversationId); Assert.True(own.CanMessage);
+    }
+    [PostgresFact] public async Task Deletion_request_is_owned_idempotent_and_does_not_delete_account_or_trips()
+    {
+        using var f = fixture.Factory.WithWebHostBuilder(_ => {}); var (a, au) = await Actor(f); var (b, _) = await Actor(f); using var owner = a; using var other = b;
+        var t = await Trip(a); Assert.Equal("null", await a.GetStringAsync("/api/v1/users/me/deletion-request"));
+        var requests = await Task.WhenAll(Post<AccountDeletionDto>(a, "/users/me/deletion-request", new AccountDeletionInput("  Прошу видалити  ", true, AccountRequests.PolicyVersion)), Post<AccountDeletionDto>(a, "/users/me/deletion-request", new AccountDeletionInput("  Прошу видалити  ", true, AccountRequests.PolicyVersion)));
+        Assert.Equal(requests[0], requests[1]); Assert.Equal("Pending", requests[0].Status); Assert.Equal("null", await b.GetStringAsync("/api/v1/users/me/deletion-request"));
+        await using var db = fixture.Context(); var stored = Assert.Single(await db.AccountDeletionRequests.Where(r => r.UserId == au.Id).ToListAsync()); Assert.Equal("Прошу видалити", stored.Reason);
+        Assert.True(await db.Users.AnyAsync(u => u.Id == au.Id)); Assert.Equal(TripStatus.Published, (await db.Trips.SingleAsync(x => x.Id == t.Id)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await a.GetAsync("/api/v1/users/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsJsonAsync("/api/v1/users/me/deletion-request", new { userId = Guid.NewGuid(), reason = "чужий" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.PostAsJsonAsync("/api/v1/users/me/deletion-request", new AccountDeletionInput(new string('a', 501), true, AccountRequests.PolicyVersion))).StatusCode);
+        using var guest = fixture.Client(); Assert.Equal(HttpStatusCode.Unauthorized, (await guest.GetAsync("/api/v1/users/me/deletion-request")).StatusCode);
     }
     private sealed class QueryCounter : DbCommandInterceptor
     {

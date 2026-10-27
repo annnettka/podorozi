@@ -14,6 +14,10 @@ public sealed class InboxItemDto
     public DateTimeOffset? DepartureAt { get; set; }
     public int UnreadCount { get; set; }
     public bool Actionable { get; set; }
+    public string? PhotoUrl { get; set; }
+    public bool OwnMessage { get; set; }
+    public bool HasSystemUpdate { get; set; }
+    public DateTimeOffset? LastMessageAt { get; set; }
 }
 public sealed record InboxReadInput(string Target, DateTimeOffset SeenThrough);
 public sealed class JourneyDto
@@ -28,6 +32,7 @@ public sealed class JourneyDto
     public string Status { get; set; } = "";
     public int Seats { get; set; }
     public bool CanMessage { get; set; }
+    public Guid? ConversationId { get; set; }
 }
 public interface IInboxService
 {

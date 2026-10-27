@@ -17,6 +17,8 @@ public sealed record OfferInput(Guid TripId, string? Message);
 public sealed record OfferDto(Guid Id, Guid RideRequestId, TripDto Trip, PublicDriverDto Passenger, int Seats, string? Message, string Status, Guid? BookingId, DateTimeOffset? ObservedAt = null);
 public sealed record ConversationInput(Guid TripId, Guid PassengerId);
 public sealed record ConversationDto(Guid Id, Guid TripId, PublicDriverDto Other, DateTimeOffset CreatedAt);
+public sealed record ConversationDetailsDto(Guid Id, Guid TripId, string From, string To, PublicDriverDto Other,
+    string TripStatus, string? BookingStatus, bool CanSend, IReadOnlyList<NotificationDto> Updates, DateTimeOffset ObservedAt, Guid? BookingId = null, bool IsDriver = false);
 public sealed record MessageInput(string Text, Guid SubmissionKey);
 public sealed record MessageDto(Guid Id, Guid SenderId, string Text, DateTimeOffset CreatedAt);
 public sealed record NotificationDto(Guid Id, string Text, string Target, DateTimeOffset CreatedAt, DateTimeOffset? ReadAt);
@@ -44,6 +46,7 @@ public interface IBookingService
 }
 public interface ICommunicationService
 {
+    Task<ConversationDetailsDto> Conversation(Guid user, Guid id, CancellationToken ct);
     Task<ConversationDto> Open(Guid user, ConversationInput input, CancellationToken ct);
     Task<PageDto<ConversationDto>> Conversations(Guid user, int page, CancellationToken ct);
     Task<PageDto<MessageDto>> Messages(Guid user, Guid conversation, int page, CancellationToken ct);

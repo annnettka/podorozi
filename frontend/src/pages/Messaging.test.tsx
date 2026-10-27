@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -10,6 +10,7 @@ import { openTelegramContact } from '../features/profile/profileLinks';
 import { notificationPath } from '../shared/notifications';
 import { api } from '../services/api';
 vi.mock('../features/auth/AuthProvider', () => ({ useAuth: () => ({ user: { id: 'me' }, loading: false }) }));
+beforeEach(() => { vi.spyOn(api, 'conversation').mockResolvedValue({ id: 'conversation', tripId: 'trip', from: 'Центр', to: 'Сихів', other: { id: 'other', displayName: 'Олег', photoUrl: null }, tripStatus: 'Published', bookingStatus: 'Confirmed', canSend: true, updates: [], observedAt: '2030-01-01T10:00:00Z' }); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); delete window.Telegram; });
 function setup(path: string, route: string, element: React.ReactNode) { render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={[path]}><Routes><Route path={route} element={element} /><Route path="*" element={<p>Розмова</p>} /></Routes></MemoryRouter></QueryClientProvider>); }
 it('opens a public profile before contact and provides an internal conversation for related participants', async () => {
@@ -28,4 +29,10 @@ it('uses the supported Telegram API only for validated profile URLs', () => {
 });
 it('accepts only known internal notification targets', () => {
   expect(notificationPath('booking_10000000-0000-0000-0000-000000000001')).toBe('/bookings/10000000-0000-0000-0000-000000000001'); expect(notificationPath('https://evil.example')).toBeNull(); expect(notificationPath('admin_10000000-0000-0000-0000-000000000001')).toBeNull();
+});
+
+it('keeps system updates distinct and hides the composer when sending is not permitted', async () => {
+  vi.mocked(api.conversation).mockResolvedValue({ id: 'conversation', tripId: 'trip', from: 'Центр', to: 'Сихів', other: { id: 'other', displayName: 'Олег', photoUrl: null }, tripStatus: 'Cancelled', bookingStatus: 'Cancelled', canSend: false, updates: [{ id: 'n', text: 'Водій скасував поїздку.', target: 'booking_10000000-0000-0000-0000-000000000001', createdAt: '2030-01-01T10:00:00Z', readAt: null }], observedAt: '2030-01-01T10:00:00Z' });
+  vi.spyOn(api, 'messages').mockResolvedValue({ items: [{ id: 'm', senderId: 'other', text: 'Дякую.', createdAt: '2030-01-01T09:00:00Z' }], page: 1, pageSize: 30, totalCount: 1 }); setup('/messages/conversation', '/messages/:id', <ConversationPage />);
+  expect(await screen.findByText('Дякую.')).toBeTruthy(); expect(screen.getByRole('complementary', { name: 'Оновлення поїздки' }).textContent).toContain('Водій скасував поїздку.'); expect(screen.getByRole('list', { name: 'Повідомлення' }).textContent).not.toContain('Водій скасував'); expect(screen.queryByLabelText('Ваше повідомлення')).toBeNull();
 });

@@ -24,5 +24,9 @@ export interface Message { id: string; senderId: string; text: string; createdAt
 export interface Notification { id: string; text: string; target: string; createdAt: string; readAt: string | null }
 
 export interface InboxSummary { unreadCount: number; actionableCount: number }
-export interface InboxItem { target: string; kind: 'booking' | 'offer' | 'conversation' | 'notification'; tripId: string | null; title: string; preview: string; person: string; status: string; updatedAt: string; departureAt: string | null; unreadCount: number; actionable: boolean }
-export interface Journey { tripId: string; bookingId: string | null; isDriver: boolean; from: string; to: string; person: string; departureAt: string; status: string; seats: number; canMessage: boolean }
+export interface InboxItem { target: string; kind: 'booking' | 'offer' | 'conversation' | 'notification'; tripId: string | null; title: string; preview: string; person: string; status: string; updatedAt: string; departureAt: string | null; unreadCount: number; actionable: boolean; photoUrl?: string | null; ownMessage?: boolean; hasSystemUpdate?: boolean; lastMessageAt?: string | null }
+export interface Journey { tripId: string; bookingId: string | null; isDriver: boolean; from: string; to: string; person: string; departureAt: string; status: string; seats: number; canMessage: boolean; conversationId?: string | null }
+
+export interface ConversationDetails { id: string; tripId: string; from: string; to: string; other: Trip['driver']; tripStatus: string; bookingStatus: string | null; canSend: boolean; updates: Notification[]; observedAt: string; bookingId?: string | null; isDriver?: boolean }
+export interface DeletionImpact { trips: number; bookings: number; requests: number; protectedUntil: string | null }
+export interface AccountDeletion { id: string; createdAt: string; status: 'AwaitingConfirmation' | 'Pending' | 'Cancelled' | 'Completed'; processAfter: string | null; dueAt: string | null; finishedAt: string | null; impact: DeletionImpact | null; attempts?: number; lastError?: string | null }

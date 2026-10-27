@@ -2,7 +2,7 @@
 
 Спільні поїздки Львовом і поруч. React + TypeScript + Vite, ASP.NET Core **.NET 10**, EF Core 10 / Npgsql, PostgreSQL. The existing solution and all four original project names are preserved; the test project is added to that solution.
 
-Latest iteration: [Navigation, unified Inbox, unread badges, journeys and search-to-request flow](docs/navigation-inbox.md). Previous business workflows and Telegram setup: [Sprint 3](docs/sprint-3.md).
+Latest iteration: [Functional account deletion: policy, administrator setup and retention](docs/account-deletion.md). Confirmed, cancellable requests are processed transactionally by a worker or an authorized administrator. Previous iteration: [focused UX simplification](docs/ux-simplification.md); earlier [navigation and Inbox](docs/navigation-inbox.md).
 
 ## Implemented
 

@@ -10,8 +10,8 @@ public sealed class TripRepository(AppDbContext db) : ITripRepository
     private Expression<Func<Trip, TripDto>> Project => t => new(t.Id,
         new(t.FromLocation.Id, t.FromLocation.Name, t.FromLocation.Area, t.FromLatitude ?? t.FromLocation.Latitude, t.FromLongitude ?? t.FromLocation.Longitude, t.FromLatitude != null ? "user" : t.FromLocation.CoordinateSource),
         new(t.ToLocation.Id, t.ToLocation.Name, t.ToLocation.Area, t.ToLatitude ?? t.ToLocation.Latitude, t.ToLongitude ?? t.ToLocation.Longitude, t.ToLatitude != null ? "user" : t.ToLocation.CoordinateSource), t.DepartureAt, t.Seats - (db.Bookings.Where(b => b.TripId == t.Id && b.Status == BookingStatus.Confirmed).Sum(b => (int?)b.Seats) ?? 0),
-        t.PricePerSeat, t.Notes, t.Status.ToString(), new(t.Driver.Id, t.Driver.DisplayName, t.Driver.PhotoUrl),
-        t.Vehicle == null ? null : new(t.Vehicle.Make, t.Vehicle.Model, t.Vehicle.Color, t.Vehicle.Year));
+        t.PricePerSeat, t.Driver.DeletionRequestedAt == null ? t.Notes : null, t.Status.ToString(), new(t.Driver.Id, t.Driver.DeletionRequestedAt != null ? "Профіль недоступний" : t.Driver.DisplayName, t.Driver.DeletionRequestedAt != null ? null : t.Driver.PhotoUrl),
+        t.Vehicle == null || t.Driver.DeletionRequestedAt != null ? null : new(t.Vehicle.Make, t.Vehicle.Model, t.Vehicle.Color, t.Vehicle.Year));
 
     public async Task<IReadOnlyList<LocationDto>> Locations(CancellationToken ct) =>
         await db.Locations.AsNoTracking().OrderBy(x => x.Area).ThenBy(x => x.Name)
@@ -21,9 +21,10 @@ public sealed class TripRepository(AppDbContext db) : ITripRepository
         db.Vehicles.AnyAsync(x => x.Id == id && x.OwnerId == userId && !x.Archived, ct);
     public async Task<TripDto> Add(Trip trip, CancellationToken ct)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await AccountGuard.Lock(db, [trip.DriverId], false, ct);
         if (trip.VehicleId is {} vehicleId) {
             // Serialize publication with vehicle editing/archiving.
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
             var vehicle = await db.Vehicles.FromSqlInterpolated($"SELECT * FROM \"Vehicles\" WHERE \"Id\" = {vehicleId} FOR UPDATE").SingleOrDefaultAsync(ct);
             if (vehicle is null || vehicle.OwnerId != trip.DriverId || vehicle.Archived || vehicle.PassengerSeats < trip.Seats)
                 throw new OperationException(400, "Оберіть власне активне авто з достатньою кількістю місць.");
@@ -32,6 +33,7 @@ public sealed class TripRepository(AppDbContext db) : ITripRepository
         }
         db.Trips.Add(trip);
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         return (await Find(trip.Id, ct))!;
     }
     public Task<TripDto?> Find(Guid id, CancellationToken ct) =>
@@ -46,7 +48,7 @@ public sealed class TripRepository(AppDbContext db) : ITripRepository
             q = f.Period == "past" ? q.Where(x => x.DepartureAt <= now || x.Status != TripStatus.Published)
                 : q.Where(x => x.DepartureAt > now && x.Status == TripStatus.Published);
         }
-        else q = q.Where(x => x.Status == TripStatus.Published && x.DepartureAt > now);
+        else q = q.Where(x => x.Status == TripStatus.Published && x.DepartureAt > now && x.Driver.DeletionRequestedAt == null && !x.Driver.IsDeleted);
         if (f.FromLocationId is { } from) q = q.Where(x => x.FromLocationId == from);
         if (f.ToLocationId is { } to) q = q.Where(x => x.ToLocationId == to);
         if (f.DepartureFrom is { } start) { var utc = start.ToUniversalTime(); q = q.Where(x => x.DepartureAt >= utc); }

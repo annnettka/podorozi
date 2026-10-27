@@ -37,7 +37,7 @@ it('keeps a read actionable booking in attention and routes all item types corre
   const chat = { ...booking, target: 'conversation_10000000-0000-0000-0000-000000000002', kind: 'conversation' as const, actionable: false, status: '', unreadCount: 2 };
   const offer = { ...booking, target: 'offer_10000000-0000-0000-0000-000000000003', kind: 'offer' as const };
   vi.spyOn(api, 'inbox').mockImplementation(async filter => ({ items: filter === 'attention' ? [booking] : [booking, chat, offer], totalCount: filter === 'attention' ? 1 : 3, page: 1, pageSize: 12 })); const read = vi.spyOn(api, 'readInbox');
-  render(<Root path="/inbox" inbox />); expect(await screen.findByText('Потрібне ваше рішення')).toBeTruthy(); expect(screen.queryByText('Нове')).toBeNull();
+  render(<Root path="/inbox?filter=attention" inbox />); expect(await screen.findByText(/Потребує дії/)).toBeTruthy(); expect(screen.queryByText('Нове')).toBeNull();
   await userEvent.click(screen.getByRole('button', { name: 'Усі' })); await waitFor(() => expect(screen.getAllByText('Центр → Сихів')).toHaveLength(3));
   for (const path of ['/bookings/10000000-0000-0000-0000-000000000001', '/messages/10000000-0000-0000-0000-000000000002', '/offers/10000000-0000-0000-0000-000000000003']) expect(screen.getAllByRole('link').some(a => a.getAttribute('href') === path)).toBe(true);
   expect(read).not.toHaveBeenCalled();
@@ -50,4 +50,11 @@ it('marks detail content only when visible and bounds the receipt to its server 
 });
 it('never sends a receipt without successfully loaded detail metadata', () => {
   const read = vi.spyOn(api, 'readInbox'); render(<QueryClientProvider client={createAppQueryClient()}><ViewedInbox target={booking.target} /></QueryClientProvider>); expect(read).not.toHaveBeenCalled();
+});
+
+it('defaults to all and renders whole-row conversation links with genuine previews', async () => {
+  const row = { ...booking, kind: 'conversation' as const, target: 'conversation_10000000-0000-0000-0000-000000000002', actionable: false, preview: 'Буду біля входу.', status: '', ownMessage: true, unreadCount: 2 };
+  const list = vi.spyOn(api, 'inbox').mockResolvedValue({ items: [row], page: 1, pageSize: 12, totalCount: 1 }); render(<Root path="/inbox" inbox />);
+  expect(await screen.findByText('Ви: Буду біля входу.')).toBeTruthy(); expect(screen.getByText('Олег')).toBeTruthy(); expect(screen.queryByText('Відкрити')).toBeNull(); expect(screen.getByRole('button', { name: 'Усі' }).getAttribute('aria-pressed')).toBe('true');
+  const links = screen.getAllByRole('link').filter(l => l.getAttribute('href') === '/messages/10000000-0000-0000-0000-000000000002'); expect(links).toHaveLength(1); expect(links[0].textContent).toContain('Центр → Сихів'); expect(list).toHaveBeenCalledWith('all', 1, undefined, expect.anything());
 });

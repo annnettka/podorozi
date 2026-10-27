@@ -67,7 +67,7 @@ public sealed class NotificationWorker(IServiceScopeFactory scopes, IConfigurati
         if (row is null) return;
         var n = await db.Notifications.Include(n => n.User).SingleAsync(n => n.Id == row.NotificationId, ct);
         DeliveryResult result;
-        if (!n.User.NotificationsEnabled) result = new(false, "notifications_disabled");
+        if (!n.User.NotificationsEnabled || n.User.DeletionRequestedAt != null || n.User.IsDeleted) result = new(false, "notifications_disabled");
         else {
             var chatId = await db.ExternalLogins.Where(l => l.UserId == n.UserId && l.Provider == "telegram").Select(l => l.ProviderUserId).SingleOrDefaultAsync(ct);
             result = chatId is null ? new(false, "telegram_not_linked") : await scope.ServiceProvider.GetRequiredService<TelegramDelivery>().Send(chatId, n.Text, n.Target, ct);
