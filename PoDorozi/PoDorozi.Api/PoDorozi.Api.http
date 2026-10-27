@@ -1,6 +1,44 @@
 @PoDorozi.Api_HostAddress = http://localhost:5106
 
-GET {{PoDorozi.Api_HostAddress}}/weatherforecast/
+GET {{PoDorozi.Api_HostAddress}}/api/v1/locations
 Accept: application/json
 
 ###
+
+GET {{PoDorozi.Api_HostAddress}}/api/v1/trips?page=1&pageSize=12&minSeats=1
+Accept: application/json
+
+### Current authenticated profile; returns 401 without a live session cookie.
+GET {{PoDorozi.Api_HostAddress}}/api/v1/users/me
+
+### Supply fresh, real raw initData from your own Telegram Mini App.
+POST {{PoDorozi.Api_HostAddress}}/api/v1/auth/telegram
+Content-Type: application/json
+X-PoDorozi: 1
+
+{
+  "initData": "REPLACE_WITH_FRESH_SIGNED_TELEGRAM_INIT_DATA"
+}
+
+### Requires the HttpOnly session cookie from login. No driverId is accepted.
+# Replace departureAt with a future UTC instant, within 90 days.
+POST {{PoDorozi.Api_HostAddress}}/api/v1/trips
+Content-Type: application/json
+X-PoDorozi: 1
+
+{
+  "fromLocationId": "10000000-0000-0000-0000-000000000001",
+  "toLocationId": "10000000-0000-0000-0000-000000000002",
+  "departureAt": "REPLACE_WITH_FUTURE_ISO_UTC_TIMESTAMP",
+  "seats": 3,
+  "pricePerSeat": 0,
+  "notes": "Зустрічаємося біля зупинки"
+}
+
+###
+POST {{PoDorozi.Api_HostAddress}}/api/v1/auth/refresh
+X-PoDorozi: 1
+
+###
+POST {{PoDorozi.Api_HostAddress}}/api/v1/auth/logout
+X-PoDorozi: 1

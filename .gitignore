@@ -69,3 +69,21 @@ x86/
 
 # Publish Web Output
 *.[Pp]ublish.xml
+
+# Frontend and local tooling
+node_modules/
+dist/
+*.tsbuildinfo
+coverage/
+playwright-report/
+test-results/
+.local/
+.env
+.env.*
+!.env.example
+!**/.env.example
+appsettings.Local.json
+appsettings.*.Local.json
+*.log
+*.pem
+*.key

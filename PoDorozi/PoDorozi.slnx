@@ -3,4 +3,5 @@
   <Project Path="PoDorozi.Application/PoDorozi.Application.csproj" />
   <Project Path="PoDorozi.Domain/PoDorozi.Domain.csproj" />
   <Project Path="PoDorozi.Infrastructure/PoDorozi.Infrastructure.csproj" />
+  <Project Path="PoDorozi.Tests/PoDorozi.Tests.csproj" />
 </Solution>

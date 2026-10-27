@@ -1,0 +1,27 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using PoDorozi.Application;
+using PoDorozi.Infrastructure.Auth;
+using PoDorozi.Infrastructure.Persistence;
+
+namespace PoDorozi.Infrastructure;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration config)
+    {
+        services.AddDbContext<AppDbContext>((provider, o) => o.UseNpgsql(
+            provider.GetRequiredService<IConfiguration>().GetConnectionString("DefaultConnection")
+            ?? throw new InvalidOperationException("Configure ConnectionStrings:DefaultConnection using environment variables or User Secrets.")));
+        services.AddSingleton(TimeProvider.System);
+        services.AddOptions<TelegramOptions>().Bind(config.GetSection("Telegram"))
+            .Validate(x => x.MaxAgeSeconds is >= 30 and <= 600, "Telegram MaxAgeSeconds must be 30–600.").ValidateOnStart();
+        services.AddScoped<ITripRepository, TripRepository>();
+        services.AddScoped<TripService>();
+        services.AddScoped<IExternalIdentityValidator, TelegramIdentityValidator>();
+        services.AddScoped<IIdentityService, IdentityService>();
+        services.AddScoped<ISessionService, SessionService>();
+        return services;
+    }
+}

@@ -1,0 +1,67 @@
+using PoDorozi.Domain;
+
+namespace PoDorozi.Application;
+
+public sealed record LocationDto(Guid Id, string Name, string Area);
+public sealed record PublicDriverDto(Guid Id, string DisplayName, string? PhotoUrl);
+public sealed record VehicleDto(string Make, string Model, string? Color);
+public sealed record ProfileDto(Guid Id, string DisplayName, string? Username, string? PhotoUrl,
+    DateTimeOffset CreatedAt, bool TelegramLinked);
+public sealed record TripDto(Guid Id, LocationDto From, LocationDto To, DateTimeOffset DepartureAt,
+    int Seats, decimal PricePerSeat, string? Notes, string Status, PublicDriverDto Driver, VehicleDto? Vehicle);
+public sealed record PageDto<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalCount);
+public sealed record CreateTripRequest(Guid FromLocationId, Guid ToLocationId, DateTimeOffset DepartureAt,
+    int Seats, decimal PricePerSeat, string? Notes, Guid? VehicleId);
+public sealed record TripFilter(Guid? FromLocationId = null, Guid? ToLocationId = null,
+    DateTimeOffset? DepartureFrom = null, DateTimeOffset? DepartureTo = null,
+    int MinSeats = 1, bool FreeOnly = false, int Page = 1, int PageSize = 12, string Period = "active")
+{
+    public void Validate()
+    {
+        if (Page < 1 || Page > 10000 || PageSize is < 1 or > 50 || MinSeats is < 1 or > 8 ||
+            (DepartureFrom.HasValue && DepartureTo.HasValue && DepartureFrom >= DepartureTo) ||
+            Period is not ("active" or "past"))
+            throw new RuleViolationException(new() { ["filters"] = ["Некоректні параметри пошуку або сторінки."] });
+    }
+}
+
+public interface ITripRepository
+{
+    Task<IReadOnlyList<LocationDto>> Locations(CancellationToken ct);
+    Task<bool> LocationExists(Guid id, CancellationToken ct);
+    Task<bool> VehicleBelongsTo(Guid id, Guid userId, CancellationToken ct);
+    Task<TripDto> Add(Trip trip, CancellationToken ct);
+    Task<TripDto?> Find(Guid id, CancellationToken ct);
+    Task<PageDto<TripDto>> List(TripFilter filter, Guid? driverId, DateTimeOffset now, CancellationToken ct);
+}
+
+public sealed class TripService(ITripRepository repository, TimeProvider clock)
+{
+    public async Task<TripDto> Create(Guid driverId, CreateTripRequest input, CancellationToken ct)
+    {
+        var trip = Trip.Create(driverId, input.FromLocationId, input.ToLocationId, input.DepartureAt,
+            input.Seats, input.PricePerSeat, input.Notes, input.VehicleId, clock.GetUtcNow());
+        if (!await repository.LocationExists(input.FromLocationId, ct) || !await repository.LocationExists(input.ToLocationId, ct))
+            throw new RuleViolationException(new() { ["locations"] = ["Оберіть пункт із запропонованого списку."] });
+        if (input.VehicleId is { } vehicle && !await repository.VehicleBelongsTo(vehicle, driverId, ct))
+            throw new RuleViolationException(new() { ["vehicleId"] = ["Автомобіль не належить вашому обліковому запису."] });
+        return await repository.Add(trip, ct);
+    }
+}
+
+public sealed record VerifiedIdentity(string Provider, string ProviderUserId, string DisplayName, string? Username, string? PhotoUrl);
+public interface IExternalIdentityValidator { VerifiedIdentity Validate(string initData); }
+public interface IIdentityService
+{
+    Task<ProfileDto> SignIn(string initData, CancellationToken ct);
+    Task<ProfileDto?> Profile(Guid userId, CancellationToken ct);
+}
+public sealed record SessionTicket(string Token, Guid UserId, DateTimeOffset ExpiresAt);
+public interface ISessionService
+{
+    Task<SessionTicket> Create(Guid userId, CancellationToken ct);
+    Task<Guid?> Authenticate(string token, CancellationToken ct);
+    Task<SessionTicket?> Refresh(string token, CancellationToken ct);
+    Task Revoke(string token, CancellationToken ct);
+}
+public sealed class IdentityRejectedException() : Exception("Не вдалося підтвердити дані Telegram. Відкрийте застосунок знову.");

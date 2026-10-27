@@ -1,0 +1,82 @@
+using System.Security.Claims;
+using System.Text.Encodings.Web;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
+using Npgsql;
+using PoDorozi.Application;
+using PoDorozi.Domain;
+
+namespace PoDorozi.Api;
+
+public sealed class TripQuery
+{
+    public Guid? FromLocationId { get; set; }
+    public Guid? ToLocationId { get; set; }
+    public DateTimeOffset? DepartureFrom { get; set; }
+    public DateTimeOffset? DepartureTo { get; set; }
+    public int? MinSeats { get; set; }
+    public bool? FreeOnly { get; set; }
+    public int? Page { get; set; }
+    public int? PageSize { get; set; }
+    public string? Period { get; set; }
+    public TripFilter Filter() => new(FromLocationId, ToLocationId, DepartureFrom, DepartureTo, MinSeats ?? 1, FreeOnly ?? false, Page ?? 1, PageSize ?? 12, Period ?? "active");
+}
+public static class CurrentUser
+{
+    public static Guid Id(ClaimsPrincipal user) => Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
+}
+public static class SessionCookie
+{
+    public static string Name(IHostEnvironment env) => env.IsDevelopment() ? "podorozi_session" : "__Host-podorozi_session";
+    public static CookieOptions Options(IHostEnvironment env)
+    {
+        var options = new CookieOptions
+        {
+            HttpOnly = true, Secure = !env.IsDevelopment(),
+            SameSite = env.IsDevelopment() ? SameSiteMode.Lax : SameSiteMode.None,
+            Path = "/", IsEssential = true
+        };
+        // Secure partitioned cookies also work inside Telegram Web's embedded Mini App.
+        if (!env.IsDevelopment()) options.Extensions.Add("Partitioned");
+        return options;
+    }
+    public static void Write(HttpContext ctx, IHostEnvironment env, SessionTicket ticket)
+    {
+        var options = Options(env); options.Expires = ticket.ExpiresAt;
+        ctx.Response.Cookies.Append(Name(env), ticket.Token, options);
+    }
+}
+public sealed class SessionAuthenticationHandler(IOptionsMonitor<AuthenticationSchemeOptions> options,
+    ILoggerFactory logger, UrlEncoder encoder, ISessionService sessions, IHostEnvironment env)
+    : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+{
+    protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
+    {
+        if (!Request.Cookies.TryGetValue(SessionCookie.Name(env), out var token)) return AuthenticateResult.NoResult();
+        var userId = await sessions.Authenticate(token, Context.RequestAborted);
+        if (userId is null) return AuthenticateResult.Fail("Сесія завершилася.");
+        var principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, userId.Value.ToString())], Scheme.Name));
+        return AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme.Name));
+    }
+}
+public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger, IProblemDetailsService problems) : IExceptionHandler
+{
+    public async ValueTask<bool> TryHandleAsync(HttpContext ctx, Exception ex, CancellationToken ct)
+    {
+        var (status, title) = ex switch
+        {
+            RuleViolationException => (400, "Перевірте введені дані."),
+            IdentityRejectedException => (401, ex.Message),
+            BadHttpRequestException => (400, "Некоректний запит."),
+            NpgsqlException => (503, "Сервіс тимчасово недоступний. Спробуйте пізніше."),
+            _ => (500, "Не вдалося виконати запит. Спробуйте пізніше.")
+        };
+        if (status >= 500) logger.LogError(ex, "Request failed: {TraceId}", ctx.TraceIdentifier);
+        ProblemDetails detail = ex is RuleViolationException rules ? new HttpValidationProblemDetails(rules.Errors) : new ProblemDetails();
+        detail.Status = status; detail.Title = title; detail.Extensions["traceId"] = ctx.TraceIdentifier;
+        ctx.Response.StatusCode = status;
+        return await problems.TryWriteAsync(new ProblemDetailsContext { HttpContext = ctx, ProblemDetails = detail });
+    }
+}

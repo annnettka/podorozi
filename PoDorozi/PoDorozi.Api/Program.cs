@@ -1,23 +1,111 @@
+using System.Net;
+using System.Security.Claims;
+using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Mvc;
+using PoDorozi.Api;
+using PoDorozi.Application;
+using PoDorozi.Infrastructure;
+
 var builder = WebApplication.CreateBuilder(args);
-
-// Add services to the container.
-
-builder.Services.AddControllers();
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
+builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddOpenApi();
-
+builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow);
+builder.Services.AddAuthentication("Session").AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>("Session", _ => { });
+builder.Services.AddAuthorization();
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = 429;
+    o.AddPolicy("auth", ctx => RateLimitPartition.GetFixedWindowLimiter(ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 15, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+});
+builder.Services.Configure<ForwardedHeadersOptions>(o =>
+{
+    o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    foreach (var value in builder.Configuration.GetSection("ReverseProxy:KnownProxies").Get<string[]>() ?? [])
+        o.KnownProxies.Add(IPAddress.Parse(value));
+});
+builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 32768);
 var app = builder.Build();
-
-// Configure the HTTP request pipeline.
+app.UseForwardedHeaders();
+app.UseExceptionHandler();
+app.UseStatusCodePages(async context =>
+{
+    var response = context.HttpContext.Response;
+    await Results.Problem(statusCode: response.StatusCode, title: response.StatusCode switch
+    {
+        401 => "Увійдіть через Telegram, щоб продовжити.", 403 => "Доступ заборонено.",
+        404 => "Не знайдено.", 429 => "Забагато спроб. Спробуйте за хвилину.", _ => "Не вдалося виконати запит."
+    }).ExecuteAsync(context.HttpContext);
+});
+if (!app.Environment.IsDevelopment()) { app.UseHsts(); app.UseHttpsRedirection(); }
+app.Use(async (ctx, next) =>
+{
+    ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    ctx.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+    if (ctx.Request.Path.StartsWithSegments("/api")) ctx.Response.Headers.CacheControl = "no-store";
+    if (HttpMethods.IsPost(ctx.Request.Method) || HttpMethods.IsPut(ctx.Request.Method) || HttpMethods.IsDelete(ctx.Request.Method) || HttpMethods.IsPatch(ctx.Request.Method))
+    {
+        var origin = ctx.Request.Headers.Origin.ToString();
+        var allowed = app.Configuration.GetSection("Security:AllowedOrigins").Get<string[]>() ?? [];
+        var ownOrigin = $"{ctx.Request.Scheme}://{ctx.Request.Host}";
+        if (ctx.Request.Headers["X-PoDorozi"] != "1" || (origin.Length > 0 && origin != ownOrigin && !allowed.Contains(origin, StringComparer.OrdinalIgnoreCase)))
+        { await Results.Problem(statusCode: 403, title: "Недозволене джерело запиту.").ExecuteAsync(ctx); return; }
+    }
+    await next(ctx);
+});
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
+    app.UseSwaggerUI(o => o.SwaggerEndpoint("/openapi/v1.json", "ПоДорозі API v1"));
 }
-
-app.UseHttpsRedirection();
-
-app.UseAuthorization();
-
-app.MapControllers();
-
+app.MapGet("/health/live", () => Results.Ok(new { status = "ok" }));
+var api = app.MapGroup("/api/v1");
+api.MapPost("/auth/telegram", async (TelegramAuthRequest input, IIdentityService identity, ISessionService sessions, HttpContext ctx, CancellationToken ct) =>
+{
+    if (string.IsNullOrWhiteSpace(input.InitData) || input.InitData.Length > 16384) throw new IdentityRejectedException();
+    var profile = await identity.SignIn(input.InitData, ct);
+    if (ctx.Request.Cookies[SessionCookie.Name(app.Environment)] is { } previous) await sessions.Revoke(previous, ct);
+    var ticket = await sessions.Create(profile.Id, ct);
+    SessionCookie.Write(ctx, app.Environment, ticket);
+    return Results.Ok(profile);
+}).RequireRateLimiting("auth");
+api.MapPost("/auth/refresh", async (ISessionService sessions, HttpContext ctx, CancellationToken ct) =>
+{
+    var token = ctx.Request.Cookies[SessionCookie.Name(app.Environment)];
+    var ticket = token is null ? null : await sessions.Refresh(token, ct);
+    if (ticket is null) return Results.Unauthorized();
+    SessionCookie.Write(ctx, app.Environment, ticket);
+    return Results.NoContent();
+}).RequireAuthorization();
+api.MapPost("/auth/logout", async (ISessionService sessions, HttpContext ctx, CancellationToken ct) =>
+{
+    if (ctx.Request.Cookies[SessionCookie.Name(app.Environment)] is { } token) await sessions.Revoke(token, ct);
+    ctx.Response.Cookies.Delete(SessionCookie.Name(app.Environment), SessionCookie.Options(app.Environment));
+    return Results.NoContent();
+});
+api.MapGet("/users/me", async (IIdentityService identity, ClaimsPrincipal user, CancellationToken ct) =>
+    await identity.Profile(CurrentUser.Id(user), ct) is { } profile ? Results.Ok(profile) : Results.Unauthorized()).RequireAuthorization();
+api.MapGet("/locations", async (ITripRepository repo, CancellationToken ct) => Results.Ok(await repo.Locations(ct)));
+api.MapGet("/trips", async ([AsParameters] TripQuery query, ITripRepository repo, TimeProvider clock, CancellationToken ct) =>
+    Results.Ok(await repo.List(query.Filter(), null, clock.GetUtcNow(), ct)));
+api.MapGet("/trips/{id:guid}", async (Guid id, ITripRepository repo, CancellationToken ct) =>
+    await repo.Find(id, ct) is { } trip ? Results.Ok(trip) : Results.NotFound());
+api.MapPost("/trips", async (CreateTripRequest input, TripService service, ClaimsPrincipal user, CancellationToken ct) =>
+{
+    var trip = await service.Create(CurrentUser.Id(user), input, ct);
+    return Results.Created($"/api/v1/trips/{trip.Id}", trip);
+}).RequireAuthorization();
+api.MapGet("/users/me/trips", async ([AsParameters] TripQuery query, ClaimsPrincipal user, ITripRepository repo, TimeProvider clock, CancellationToken ct) =>
+    Results.Ok(await repo.List(query.Filter(), CurrentUser.Id(user), clock.GetUtcNow(), ct))).RequireAuthorization();
 app.Run();
+
+public partial class Program;
+public sealed record TelegramAuthRequest(string InitData);
