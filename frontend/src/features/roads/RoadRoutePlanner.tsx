@@ -1,0 +1,29 @@
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { api } from '../../services/api';
+import { Loading } from '../../components/ui/Primitives';
+import { useLocations } from '../locations/LocationSelect';
+import type { GeoPoint, Location } from '../../shared/types';
+import type { RoadPlan, Waypoint } from '../../shared/roadTypes';
+const MapCanvas = lazy(() => import('../locations/RouteMap'));
+export function RoadRoutePlanner({ from, to, onSelect }: { from?: Location; to?: Location; onSelect(plan: RoadPlan | null): void }) {
+  const locations = useLocations(); const capabilities = useQuery({ queryKey: ['routing-capabilities'], queryFn: api.routingCapabilities, staleTime: 60_000 });
+  const [vias, setVias] = useState<{ label: string; point?: GeoPoint }[]>([]); const [picking, setPicking] = useState<number | null>(null); const [detour, setDetour] = useState(5); const [selected, setSelected] = useState<RoadPlan | null>(null);
+  const calculate = useMutation({ mutationFn: (points: Waypoint[]) => api.calculateRoadRoute(points, detour) });
+  useEffect(() => { setSelected(null); onSelect(null); calculate.reset(); }, [from?.id, from?.latitude, from?.longitude, to?.id, to?.latitude, to?.longitude]);
+  const change = (next: typeof vias) => { setVias(next); setSelected(null); onSelect(null); calculate.reset(); };
+  const markers = useMemo(() => vias.filter((v): v is Waypoint => !!v.point), [vias]);
+  const pointsReady = typeof from?.latitude === 'number' && typeof from.longitude === 'number' && typeof to?.latitude === 'number' && typeof to.longitude === 'number';
+  if (capabilities.isPending) return <Loading label="Перевіряємо дорожній сервіс…" />;
+  if (capabilities.isError || !capabilities.data.configured) return <p className="notice" role="status">Розрахунок доріг зараз недоступний. Можна зберегти напрямок без дорожнього маршруту; підбір по дорозі й старт активної поїздки потребують розрахунку.</p>;
+  return <section className="road-planner"><h3>Як поїдемо</h3><p className="field-hint">Додайте місця чи дороги, через які хочете їхати. Назва описує точку; її розташування оберіть на мапі або зі списку. Щоб оминути небажану дорогу, прокладіть проміжні точки іншим шляхом.</p>
+    {vias.map((v, i) => <div className="road-waypoint" key={i}><label>Точка {i + 1}<input aria-label={`Назва точки ${i + 1}`} maxLength={120} value={v.label} onChange={e => change(vias.map((p,j) => j === i ? { ...p, label: e.target.value } : p))} /></label><select aria-label={`Місце точки ${i + 1}`} value="" onChange={e => { const l=locations.data?.find(l=>l.id===e.target.value); if(l?.latitude != null && l.longitude != null) change(vias.map((p,j)=>j===i?{label:l.name,point:{latitude:l.latitude!,longitude:l.longitude!}}:p)); }}><option value="">Місце зі списку…</option>{locations.data?.map(l=><option key={l.id} value={l.id}>{l.name}</option>)}</select><div className="action-row"><button type="button" className="text-button" aria-pressed={picking===i} onClick={()=>setPicking(i)}>{v.point ? 'Змінити на мапі' : 'Обрати на мапі'}</button><button type="button" className="text-button" aria-label={`Підняти точку ${i+1}`} disabled={i===0} onClick={()=>{const next=[...vias];[next[i-1],next[i]]=[next[i],next[i-1]];change(next);setPicking(null);}}>↑</button><button type="button" className="text-button" aria-label={`Опустити точку ${i+1}`} disabled={i===vias.length-1} onClick={()=>{const next=[...vias];[next[i+1],next[i]]=[next[i],next[i+1]];change(next);setPicking(null);}}>↓</button><button type="button" className="text-button danger-text" onClick={()=>{change(vias.filter((_,j)=>j!==i));setPicking(null);}}>Прибрати</button></div></div>)}
+    <button type="button" className="text-button" disabled={vias.length>=8} onClick={()=>{change([...vias,{label:'Проміжна точка'}]);setPicking(vias.length);}}>Додати проміжну точку</button>
+    <label className="standalone-field">Максимальний об’їзд, хв<input aria-label="Максимальний об’їзд, хв" type="number" min={0} max={30} value={detour} onChange={e=>{setDetour(Number(e.target.value));setSelected(null);onSelect(null);calculate.reset();}} /></label>
+    {picking!=null && <p role="status">Натисніть на мапу для точки {picking+1}.</p>}
+    {pointsReady && <Suspense fallback={<Loading label="Відкриваємо мапу…" />}><MapCanvas from={from} to={to} geometry={selected?.geometry} waypoints={markers} connectPoints={false} onPick={picking==null?undefined:point=>{change(vias.map((p,j)=>j===picking?{...p,point}:p));setPicking(null);}} /></Suspense>}
+    <button type="button" className="button secondary" disabled={!pointsReady || vias.some(v=>!v.point || !v.label.trim()) || calculate.isPending || !Number.isInteger(detour) || detour<0 || detour>30} onClick={()=>{setSelected(null);onSelect(null);calculate.mutate([{label:from!.name,point:{latitude:from!.latitude!,longitude:from!.longitude!}},...vias as Waypoint[],{label:to!.name,point:{latitude:to!.latitude!,longitude:to!.longitude!}}]);}}>{calculate.isPending?'Розраховуємо дороги…':'Розрахувати маршрут'}</button>
+    {calculate.isError && <p className="form-error" role="alert">{calculate.error.message}</p>}
+    {calculate.data && <fieldset className="road-alternatives"><legend>Оберіть маршрут перед публікацією</legend>{calculate.data.map((route,i)=><label className="checkbox-label" key={route.id}><input type="radio" name="selected-road-route" checked={selected?.id===route.id} onChange={()=>{setSelected(route);onSelect(route);}} />Варіант {i+1} · {(route.distanceMeters/1000).toFixed(1)} км · приблизно {Math.ceil(route.durationSeconds/60)} хв</label>)}<p className="field-hint">Час без поточного трафіку. Альтернативи показуються лише якщо їх повернув маршрутизатор. Розрахунок чинний 30 хв.</p></fieldset>}
+  </section>;
+}

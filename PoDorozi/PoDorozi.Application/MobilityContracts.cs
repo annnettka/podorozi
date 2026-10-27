@@ -6,13 +6,14 @@ public static class Districts
     public static readonly DistrictDto[] All = [new("Halytskyi", "Галицький"), new("Frankivskyi", "Франківський"),
         new("Sykhivskyi", "Сихівський"), new("Shevchenkivskyi", "Шевченківський"), new("Lychakivskyi", "Личаківський"), new("Zaliznychnyi", "Залізничний")];
 }
-public sealed record PreferencesInput(string? PreferredDistrict, bool AllowTelegramContact, bool NotificationsEnabled);
+public sealed record PreferencesInput(string? PreferredDistrict, bool AllowTelegramContact, bool NotificationsEnabled, string? PreferredNavigation = null);
 public sealed record VehicleInput(string Make, string Model, string? Color, int? Year, string? LicensePlate, int PassengerSeats);
 public sealed record OwnedVehicleDto(Guid Id, string Make, string Model, string? Color, int? Year, string? LicensePlate,
     int PassengerSeats, bool Archived, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
 public sealed record PublicProfileDto(Guid Id, string DisplayName, string? PhotoUrl, string? ContactUrl, IReadOnlyList<VehicleDto> Vehicles, bool Blocked);
 public sealed record BookingInput(int Seats, string? Message, Guid SubmissionKey);
-public sealed record BookingDto(Guid Id, TripDto Trip, PublicDriverDto Passenger, int Seats, string? Message, string Status, DateTimeOffset CreatedAt, DateTimeOffset? ObservedAt = null);
+public sealed record BookingDto(Guid Id, TripDto Trip, PublicDriverDto Passenger, int Seats, string? Message, string Status, DateTimeOffset CreatedAt, DateTimeOffset? ObservedAt = null,
+    GeoPointDto? Pickup = null, GeoPointDto? Dropoff = null, string PickupState = "Waiting");
 public sealed record OfferInput(Guid TripId, string? Message);
 public sealed record OfferDto(Guid Id, Guid RideRequestId, TripDto Trip, PublicDriverDto Passenger, int Seats, string? Message, string Status, Guid? BookingId, DateTimeOffset? ObservedAt = null);
 public sealed record ConversationInput(Guid TripId, Guid PassengerId);

@@ -34,7 +34,7 @@ public sealed class PostgresFixture : IAsyncLifetime
         {
             b.UseEnvironment("Development");
             b.ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(new Dictionary<string, string?>
-            { ["Telegram:NotificationsEnabled"] = "false", ["AccountDeletion:WorkerEnabled"] = "false", ["ConnectionStrings:DefaultConnection"] = Connection, ["Telegram:BotToken"] = TelegramPayload.Token }));
+            { ["Telegram:NotificationsEnabled"] = "false", ["Routing:MaintenanceEnabled"]="false", ["AccountDeletion:WorkerEnabled"] = "false", ["ConnectionStrings:DefaultConnection"] = Connection, ["Telegram:BotToken"] = TelegramPayload.Token }));
         });
     }
     public AppDbContext Context() => new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Connection).Options);

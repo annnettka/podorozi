@@ -1,0 +1,6 @@
+import {expect,it} from 'vitest';
+import {navigationLink} from './roadNavigation';
+const stops=Array.from({length:6},(_,i)=>({label:`Stop ${i}`,point:{latitude:49.84-i*.002,longitude:24.03+i*.002}}));
+it('encodes ordered Google waypoints within mobile limits',()=>{const link=navigationLink('GoogleMaps',stops.slice(0,4))!;const url=new URL(link.url);expect(url.searchParams.get('api')).toBe('1');expect(url.searchParams.get('waypoints')?.split('|')).toHaveLength(3);expect(url.searchParams.get('destination')).toBe('49.8340000,24.0360000');});
+it('navigates the next leg rather than dropping agreed waypoints beyond the mobile limit',()=>{const link=navigationLink('GoogleMaps',stops)!;const url=new URL(link.url);expect(url.searchParams.has('waypoints')).toBe(false);expect(url.searchParams.get('destination')).toBe('49.8400000,24.0300000');expect(link.notice).toContain('наступної');});
+it('uses Waze universal HTTPS fallback for the next stop without unsupported waypoints',()=>{const link=navigationLink('Waze',stops)!;const url=new URL(link.url);expect(url.protocol).toBe('https:');expect(url.hostname).toBe('waze.com');expect(url.searchParams.get('navigate')).toBe('yes');expect(url.searchParams.has('waypoints')).toBe(false);expect(navigationLink('Waze',[])).toBeNull();});

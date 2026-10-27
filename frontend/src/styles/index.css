@@ -614,3 +614,23 @@ textarea { resize: vertical; line-height: 1.8; min-height: 120px; }
 .deletion-request .checkbox-row { display: flex; align-items: flex-start; gap: 10px; margin: 16px 0; line-height: 1.5; }
 .deletion-request .checkbox-row input { width: 18px; height: 18px; flex: 0 0 18px; margin-top: 3px; accent-color: var(--accent); }
 .deletion-status code { overflow-wrap: anywhere; font-size: 12px; }
+/* Road route planning and compact active-trip sheet retain the existing palette. */
+.road-planner,.trip-road-section,.road-discovery { margin: 20px 0; }
+.road-waypoint { padding: 12px; border: 1px solid var(--border); border-radius: 14px; margin: 10px 0; }
+.road-waypoint label { display: grid; gap: 6px; }
+.road-waypoint select { margin-top: 8px; }
+.road-alternatives { display: grid; gap: 10px; margin-top: 14px; border: 1px solid var(--border); border-radius: 14px; padding: 14px; }
+.road-planner .checkbox-label,.road-join-form .checkbox-label { line-height: 1.5; margin: 12px 0; }
+.road-join-form>label { display: grid; gap: 6px; margin: 12px 0; }
+.road-join-form>.checkbox-label { display: flex; align-items: flex-start; gap: 10px; }
+.road-planner input[type=checkbox],.road-join-form input[type=checkbox],.live-sharing input[type=checkbox] { width: 18px; height: 18px; flex: 0 0 18px; accent-color: var(--accent); }
+.live-trip-screen { max-width: 900px; margin: auto; }
+.live-trip-heading h1 { font-size: clamp(22px,4vw,32px); margin: 12px 0; }
+.live-trip-screen .route-map { height: min(48vh,440px); min-height: 260px; }
+.live-trip-sheet { position: relative; margin-top: -8px; background: #fffdf8; border: 1px solid var(--border); border-radius: 24px 24px 16px 16px; padding: 20px; padding-bottom: calc(20px + env(safe-area-inset-bottom,0px)); }
+.live-trip-sheet>section,.live-pickup { border-bottom: 1px solid var(--border); padding: 14px 0; }
+.live-location-status { font-weight: 700; color: #31734b; }
+.live-sharing .checkbox-label { display:flex;align-items:flex-start;gap:10px;line-height:1.5; }
+.live-end-controls { display:grid;gap:12px;margin-top:20px; }
+.trip-navigation .button { max-width:100%;white-space:normal; }
+.live-location-status.stale { color: var(--muted); }

@@ -23,9 +23,10 @@ async function fillRoute(user: ReturnType<typeof userEvent.setup>) {
   const tomorrow = Temporal.PlainDate.from(kyivToday()).add({ days: 1 }).toString();
   fireEvent.change(screen.getByLabelText('Дата виїзду'), { target: { value: tomorrow } });
   fireEvent.change(screen.getByLabelText('Час виїзду'), { target: { value: '10:00' } });
+  await user.click(screen.getByRole('checkbox',{name:'Публікувати лише напрямок без розрахованої дороги'}));
   return tomorrow;
 }
-beforeEach(() => { vi.spyOn(api, 'vehicles').mockResolvedValue([]); vi.spyOn(api, 'locations').mockResolvedValue(locations); });
+beforeEach(() => { vi.spyOn(api, 'vehicles').mockResolvedValue([]); vi.spyOn(api, 'locations').mockResolvedValue(locations); vi.spyOn(api,'routingCapabilities').mockResolvedValue({configured:false,provider:'OSRM',avoidPolygons:false,maxWaypoints:10}); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 describe('trip publication form', () => {
   it('blocks incomplete routes instead of submitting', async () => {
@@ -42,7 +43,7 @@ describe('trip publication form', () => {
     await user.type(screen.getByLabelText('Примітка для пасажирів'), '  Біля зупинки  ');
     await user.click(screen.getByRole('button', { name: 'Опублікувати поїздку' }));
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
-    expect(create.mock.calls[0][0]).toEqual({ fromLocationId: locations[0].id, toLocationId: locations[1].id, departureAt: Temporal.PlainDateTime.from(`${date}T10:00`).toZonedDateTime(KYIV).toInstant().toString(), seats: 4, pricePerSeat: 0, notes: 'Біля зупинки' });
+    expect(create.mock.calls[0][0]).toEqual({ fromLocationId: locations[0].id, toLocationId: locations[1].id, departureAt: Temporal.PlainDateTime.from(`${date}T10:00`).toZonedDateTime(KYIV).toInstant().toString(), seats: 4, pricePerSeat: 0, notes: 'Біля зупинки',withoutRoadRoute:true });
   });
   it('keeps values and presents a failed API submission honestly', async () => {
     vi.spyOn(api, 'createTrip').mockRejectedValue(new ApiError(401, 'Сесія завершилася.')); const user = setup();

@@ -1,0 +1,3 @@
+# Keep Linux container entrypoints executable after Windows checkouts.
+deploy/routing/*.sh text eol=lf
+deploy/**/Dockerfile text eol=lf

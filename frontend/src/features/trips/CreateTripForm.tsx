@@ -2,7 +2,9 @@ import { ArrowRight, Armchair, Check, Info, Minus, Plus } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { RoadRoutePlanner } from '../roads/RoadRoutePlanner';
+import type { RoadPlan } from '../../shared/roadTypes';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LocationSelect, useLocations } from '../locations/LocationSelect';
@@ -35,11 +37,15 @@ export function CreateTripForm() {
   const [seats, contribution] = watch(['seats', 'contribution']);
   const [fromId, toId] = watch(['fromLocationId', 'toLocationId']);
   const [fromPoint, setFromPoint] = useState<GeoPoint>(); const [toPoint, setToPoint] = useState<GeoPoint>();
+  const [roadPlan,setRoadPlan]=useState<RoadPlan|null>(null);const [withoutRoad,setWithoutRoad]=useState(false);const [joining,setJoining]=useState(false);
+  const roadFrom=useMemo(()=>{const l=locations.data?.find(l=>l.id===fromId);return l?{...l,...fromPoint}:undefined;},[locations.data,fromId,fromPoint]);
+  const roadTo=useMemo(()=>{const l=locations.data?.find(l=>l.id===toId);return l?{...l,...toPoint}:undefined;},[locations.data,toId,toPoint]);
   useEffect(() => setFromPoint(undefined), [fromId]); useEffect(() => setToPoint(undefined), [toId]);
   const submit = handleSubmit(async values => {
     setFailure('');
+    if(!roadPlan && !withoutRoad) {setFailure('Оберіть розрахований маршрут або підтвердьте публікацію лише напрямку.');return;}
     try {
-      const trip = await mutation.mutateAsync({ fromLocationId: values.fromLocationId, toLocationId: values.toLocationId, departureAt: kyivLocalToUtc(values.date, values.time), seats: values.seats, pricePerSeat: values.contribution === 'free' ? 0 : values.pricePerSeat, notes: values.notes.trim() || undefined, ...(vehicleId ? { vehicleId } : {}), ...(fromPoint ? { fromPoint } : {}), ...(toPoint ? { toPoint } : {}) });
+      const trip = await mutation.mutateAsync({ fromLocationId: values.fromLocationId, toLocationId: values.toLocationId, departureAt: kyivLocalToUtc(values.date, values.time), seats: values.seats, pricePerSeat: values.contribution === 'free' ? 0 : values.pricePerSeat, notes: values.notes.trim() || undefined, ...(vehicleId ? { vehicleId } : {}), ...(fromPoint ? { fromPoint } : {}), ...(toPoint ? { toPoint } : {}),...(roadPlan?{routePlanId:roadPlan.id,allowJoiningInProgress:joining}:{withoutRoadRoute:true}) });
       await Promise.all([cache.invalidateQueries({ queryKey: ['trips'] }), cache.invalidateQueries({ queryKey: ['my-trips'] }), cache.invalidateQueries({ queryKey: ['profile-activity'] })]);
       cache.setQueryData(['trip', trip.id], trip); navigate(params.get('request') ? `/requests/${params.get('request')}` : `/trips/${trip.id}`, { state: { created: true }, replace: true });
     } catch (e) {
@@ -52,6 +58,9 @@ export function CreateTripForm() {
   if (!locations.data) return locations.isPending ? <Loading label='Готуємо форму маршруту…' /> : <ErrorState error={locations.error!} retry={() => void locations.refetch()} />;
   return <div className="create-grid"><form className="create-form" onSubmit={submit} noValidate><fieldset disabled={isSubmitting}><div className="form-section-heading"><span>01</span><h2>Ваш маршрут</h2></div><div className="form-fields"><label htmlFor="fromLocationId">Звідки їдете<LocationSelect id="fromLocationId" placeholder="Оберіть місце відправлення" {...register('fromLocationId')} {...a11y('fromLocationId')} />{error('fromLocationId')}</label><label htmlFor="toLocationId">Куди прямуєте<LocationSelect id="toLocationId" placeholder="Оберіть місце прибуття" {...register('toLocationId')} {...a11y('toLocationId')} />{error('toLocationId')}</label></div>{locations.isError && <ErrorState error={locations.error} retry={() => void locations.refetch()} />}
     <RouteMapContext from={locations.data?.find(l => l.id === fromId)} to={locations.data?.find(l => l.id === toId)} fromPoint={fromPoint} toPoint={toPoint} onFromPoint={setFromPoint} onToPoint={setToPoint} />
+    <RoadRoutePlanner from={roadFrom} to={roadTo} onSelect={setRoadPlan} />
+    {!roadPlan&&<label className="checkbox-label"><input type="checkbox" checked={withoutRoad} onChange={e=>setWithoutRoad(e.target.checked)} />Публікувати лише напрямок без розрахованої дороги</label>}
+    {roadPlan&&<label className="checkbox-label"><input type="checkbox" checked={joining} onChange={e=>setJoining(e.target.checked)} />Дозволити перевірені запити на посадку під час поїздки</label>}
     <div className="form-fields two-columns"><label htmlFor="date">Дата виїзду<input id="date" type="date" min={kyivToday()} {...register('date')} {...a11y('date')} />{error('date')}</label><label htmlFor="time">Час виїзду<input id="time" type="time" {...register('time')} {...a11y('time')} />{error('time')}</label></div><p className="field-hint">Увесь час — за Києвом (Europe/Kyiv).</p>
     <label className="standalone-field">Автомобіль<select aria-label="Автомобіль" value={vehicleId} onChange={e => setVehicleId(e.target.value)}><option value="">Без прив’язаного авто</option>{vehicles.data?.filter(v => !v.archived).map(v => <option key={v.id} value={v.id}>{v.make} {v.model} · {v.passengerSeats} місць</option>)}</select></label><a className="text-button" href="/profile#vehicles">Керувати автомобілями</a>{vehicles.isError && <p className="form-error" role="alert">{vehicles.error.message}</p>}<div className="form-section-heading"><span>02</span><h2>Місце поруч</h2></div><div className="seats-control"><div><strong>Пасажирських місць</strong><p>Від 1 до 8, без місця водія</p></div><div className="stepper"><button type="button" aria-label="Менше місць" disabled={seats <= 1} onClick={() => setValue('seats', seats - 1, { shouldValidate: true })}><Minus size={18} /></button><output aria-live="polite"><Armchair size={17} />{seats}</output><button type="button" aria-label="Більше місць" disabled={seats >= 8} onClick={() => setValue('seats', seats + 1, { shouldValidate: true })}><Plus size={18} /></button></div></div>{error('seats')}
     <div className="contribution-options" role="group" aria-label="Умови поїздки"><label className={contribution === 'free' ? 'chosen' : ''}><input type="radio" value="free" {...register('contribution')} onChange={e => { void register('contribution').onChange(e); setValue('pricePerSeat', 0); }} /><span><strong>Безкоштовно</strong><small>Просто по дорозі</small></span>{contribution === 'free' && <Check size={18} />}</label><label className={contribution === 'fixed' ? 'chosen' : ''}><input type="radio" value="fixed" {...register('contribution')} /><span><strong>З внеском</strong><small>На спільну дорогу</small></span>{contribution === 'fixed' && <Check size={18} />}</label></div>

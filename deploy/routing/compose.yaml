@@ -1,0 +1,37 @@
+services:
+  osrm:
+    image: podorozi-osrm:pinned-20261027
+    build:
+      context: .
+      target: runtime
+    # Intentionally NO ports. Only a container on this internal network can reach it.
+    networks: [routing]
+    volumes:
+      - type: bind
+        source: ${OSRM_DATA_DIR:?Set OSRM_DATA_DIR to the accepted versioned dataset directory}
+        target: /data
+        read_only: true
+    mem_limit: 640m
+    memswap_limit: 640m
+    cpus: '0.75'
+    pids_limit: 64
+    init: true
+    read_only: true
+    tmpfs: ['/tmp:size=32m,noexec,nosuid']
+    user: '65534:65534'
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    restart: 'on-failure:3'
+    healthcheck:
+      test: ['CMD', 'curl', '--fail', '--silent', '--max-time', '2', 'http://127.0.0.1:5000/nearest/v1/driving/24.03237,49.84193']
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: json-file
+      options: {max-size: '5m', max-file: '2'}
+networks:
+  routing:
+    name: podorozi-routing
+    internal: true

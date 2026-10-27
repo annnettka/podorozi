@@ -8,6 +8,7 @@ public sealed class BookingConfiguration : IEntityTypeConfiguration<Booking>
     public void Configure(EntityTypeBuilder<Booking> b)
     {
         b.HasKey(x => x.Id); b.Property(x => x.Status).HasConversion<string>().HasMaxLength(16); b.Property(x => x.Message).HasMaxLength(500);
+        b.Property(x => x.PickupState).HasMaxLength(16).HasDefaultValue("Waiting");
         b.HasOne(x => x.Trip).WithMany().HasForeignKey(x => x.TripId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne(x => x.Passenger).WithMany().HasForeignKey(x => x.PassengerId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(x => new { x.TripId, x.PassengerId }).IsUnique();
@@ -55,6 +56,7 @@ public sealed class NotificationConfiguration : IEntityTypeConfiguration<Notific
         b.HasKey(x => x.Id); b.Property(x => x.Text).HasMaxLength(300); b.Property(x => x.Target).HasMaxLength(100);
         b.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(x => new { x.UserId, x.CreatedAt });
+        b.Property(x => x.DedupKey).HasMaxLength(100); b.HasIndex(x => new { x.UserId, x.DedupKey }).IsUnique();
     }
 }
 public sealed class NotificationOutboxConfiguration : IEntityTypeConfiguration<NotificationOutbox>

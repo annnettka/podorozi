@@ -24,7 +24,7 @@ public sealed class InboxService(AppDbContext db, TimeProvider clock) : IInboxSe
                     CASE WHEN t."DriverId" = {user} THEN (CASE WHEN p."DeletionRequestedAt" IS NOT NULL THEN 'Профіль недоступний' ELSE p."DisplayName" END) ELSE (CASE WHEN driver."DeletionRequestedAt" IS NOT NULL THEN 'Профіль недоступний' ELSE driver."DisplayName" END) END AS "Person",
                     b."Status"::text AS "Status", GREATEST(b."UpdatedAt", n.updated) AS "UpdatedAt", t."DepartureAt" AS "DepartureAt",
                     COALESCE(n.unread, 0)::int AS "UnreadCount",
-                    (t."DriverId" = {user} AND b."Status" = 'Pending' AND t."Status" = 'Published' AND t."DepartureAt" > {now}) AS "Actionable",
+                    (t."DriverId" = {user} AND b."Status" = 'Pending' AND (t."Status" = 'InProgress' OR (t."Status" = 'Published' AND t."DepartureAt" > {now}))) AS "Actionable",
                     CASE WHEN t."DriverId" = {user} THEN (CASE WHEN p."DeletionRequestedAt" IS NOT NULL THEN NULL ELSE p."PhotoUrl" END) ELSE (CASE WHEN driver."DeletionRequestedAt" IS NOT NULL THEN NULL ELSE driver."PhotoUrl" END) END AS "PhotoUrl",
                     (SELECT c."Id" FROM contexts c WHERE c."TripId" = t."Id" AND c."PassengerId" = b."PassengerId") AS group_id
                 FROM "Bookings" b JOIN "Trips" t ON t."Id" = b."TripId"
@@ -37,7 +37,7 @@ public sealed class InboxService(AppDbContext db, TimeProvider clock) : IInboxSe
                     COALESCE(n.preview, o."Message", 'Пропозиція поїздки'),
                     CASE WHEN r."PassengerId" = {user} THEN (CASE WHEN driver."DeletionRequestedAt" IS NOT NULL THEN 'Профіль недоступний' ELSE driver."DisplayName" END) ELSE (CASE WHEN p."DeletionRequestedAt" IS NOT NULL THEN 'Профіль недоступний' ELSE p."DisplayName" END) END,
                     o."Status"::text, GREATEST(o."UpdatedAt", n.updated), t."DepartureAt", COALESCE(n.unread, 0)::int,
-                    (r."PassengerId" = {user} AND o."Status" = 'Pending' AND r."Status" = 'Open' AND r."DepartureAt" > {now} AND t."Status" = 'Published' AND t."DepartureAt" > {now}),
+                    (r."PassengerId" = {user} AND o."Status" = 'Pending' AND r."Status" = 'Open' AND r."DepartureAt" > {now} AND (t."Status" = 'InProgress' OR (t."Status" = 'Published' AND t."DepartureAt" > {now}))),
                     CASE WHEN r."PassengerId" = {user} THEN (CASE WHEN driver."DeletionRequestedAt" IS NOT NULL THEN NULL ELSE driver."PhotoUrl" END) ELSE (CASE WHEN p."DeletionRequestedAt" IS NOT NULL THEN NULL ELSE p."PhotoUrl" END) END,
                     (SELECT c."Id" FROM contexts c WHERE c."TripId" = t."Id" AND c."PassengerId" = r."PassengerId")
                 FROM "TripOffers" o JOIN "Trips" t ON t."Id" = o."TripId" JOIN "RideRequests" r ON r."Id" = o."RideRequestId"
@@ -77,12 +77,12 @@ public sealed class InboxService(AppDbContext db, TimeProvider clock) : IInboxSe
         SELECT 'booking_' || b."Id"::text FROM "Bookings" b JOIN "Trips" t ON t."Id" = b."TripId"
             JOIN "Conversations" c ON c."TripId" = b."TripId" AND c."PassengerId" = b."PassengerId"
             WHERE c."Id" = {conversation} AND (c."PassengerId" = {user} OR t."DriverId" = {user})
-                AND NOT (t."DriverId" = {user} AND b."Status" = 'Pending' AND t."Status" = 'Published' AND t."DepartureAt" > {now})
+                AND NOT (t."DriverId" = {user} AND b."Status" = 'Pending' AND (t."Status" = 'InProgress' OR (t."Status" = 'Published' AND t."DepartureAt" > {now})))
         UNION ALL
         SELECT 'offer_' || o."Id"::text FROM "TripOffers" o JOIN "Trips" t ON t."Id" = o."TripId" JOIN "RideRequests" r ON r."Id" = o."RideRequestId"
             JOIN "Conversations" c ON c."TripId" = o."TripId" AND c."PassengerId" = r."PassengerId"
             WHERE c."Id" = {conversation} AND (c."PassengerId" = {user} OR t."DriverId" = {user})
-                AND NOT (r."PassengerId" = {user} AND o."Status" = 'Pending' AND r."Status" = 'Open' AND r."DepartureAt" > {now} AND t."Status" = 'Published' AND t."DepartureAt" > {now})
+                AND NOT (r."PassengerId" = {user} AND o."Status" = 'Pending' AND r."Status" = 'Open' AND r."DepartureAt" > {now} AND (t."Status" = 'InProgress' OR (t."Status" = 'Published' AND t."DepartureAt" > {now})))
         """);
     public Task<InboxSummaryDto> Summary(Guid user, CancellationToken ct)
     {
@@ -90,10 +90,10 @@ public sealed class InboxService(AppDbContext db, TimeProvider clock) : IInboxSe
         return db.Database.SqlQuery<InboxSummaryDto>($"""
             SELECT (SELECT COUNT(*)::int FROM "Notifications" WHERE "UserId" = {user} AND "ReadAt" IS NULL) AS "UnreadCount",
                 (SELECT COUNT(*)::int FROM "Bookings" b JOIN "Trips" t ON t."Id" = b."TripId"
-                    WHERE t."DriverId" = {user} AND b."Status" = 'Pending' AND t."Status" = 'Published' AND t."DepartureAt" > {now})
+                    WHERE t."DriverId" = {user} AND b."Status" = 'Pending' AND (t."Status" = 'InProgress' OR (t."Status" = 'Published' AND t."DepartureAt" > {now})))
                 + (SELECT COUNT(*)::int FROM "TripOffers" o JOIN "Trips" t ON t."Id" = o."TripId" JOIN "RideRequests" r ON r."Id" = o."RideRequestId"
                     WHERE r."PassengerId" = {user} AND o."Status" = 'Pending' AND r."Status" = 'Open' AND r."DepartureAt" > {now}
-                        AND t."Status" = 'Published' AND t."DepartureAt" > {now}) AS "ActionableCount"
+                        AND (t."Status" = 'InProgress' OR (t."Status" = 'Published' AND t."DepartureAt" > {now}))) AS "ActionableCount"
             """).SingleAsync(ct);
     }
     public async Task<PageDto<InboxItemDto>> List(Guid user, string filter, int page, Guid? trip, CancellationToken ct)
@@ -118,25 +118,25 @@ public sealed class InboxService(AppDbContext db, TimeProvider clock) : IInboxSe
     private IQueryable<JourneyDto> JourneyRows(Guid user) => db.Database.SqlQuery<JourneyDto>($"""
         SELECT t."Id" AS "TripId", NULL::uuid AS "BookingId", true AS "IsDriver", f."Name" AS "From", d."Name" AS "To",
             'Ви за кермом'::text AS "Person", t."DepartureAt", t."Status"::text AS "Status",
-            (t."Seats" - COALESCE((SELECT SUM(b."Seats") FROM "Bookings" b WHERE b."TripId" = t."Id" AND b."Status" = 'Confirmed'), 0))::int AS "Seats", EXISTS (SELECT 1 FROM "Conversations" c WHERE c."TripId" = t."Id" AND NOT EXISTS (SELECT 1 FROM "UserBlocks" ub WHERE (ub."UserId" = {user} AND ub."TargetId" = c."PassengerId") OR (ub."TargetId" = {user} AND ub."UserId" = c."PassengerId"))) AS "CanMessage",
+            (t."Seats" - COALESCE((SELECT SUM(b."Seats") FROM "Bookings" b WHERE b."TripId" = t."Id" AND b."Status" = 'Confirmed' AND b."PickupState" <> 'DroppedOff'), 0))::int AS "Seats", EXISTS (SELECT 1 FROM "Conversations" c WHERE c."TripId" = t."Id" AND NOT EXISTS (SELECT 1 FROM "UserBlocks" ub WHERE (ub."UserId" = {user} AND ub."TargetId" = c."PassengerId") OR (ub."TargetId" = {user} AND ub."UserId" = c."PassengerId"))) AS "CanMessage",
             (SELECT CASE WHEN COUNT(*) = 1 THEN (array_agg(c."Id"))[1] ELSE NULL::uuid END FROM "Conversations" c WHERE c."TripId" = t."Id" AND NOT EXISTS (SELECT 1 FROM "UserBlocks" ub WHERE (ub."UserId" = {user} AND ub."TargetId" = c."PassengerId") OR (ub."TargetId" = {user} AND ub."UserId" = c."PassengerId"))) AS "ConversationId"
         FROM "Trips" t JOIN "Locations" f ON f."Id" = t."FromLocationId" JOIN "Locations" d ON d."Id" = t."ToLocationId"
         WHERE t."DriverId" = {user}
         UNION ALL
         SELECT t."Id", b."Id", false, f."Name", d."Name", (CASE WHEN driver."DeletionRequestedAt" IS NOT NULL THEN 'Профіль недоступний' ELSE driver."DisplayName" END), t."DepartureAt",
-            CASE WHEN t."Status" = 'Cancelled' THEN 'Cancelled' WHEN t."Status" = 'Completed' THEN 'Completed' ELSE b."Status" END::text, b."Seats",
+            CASE WHEN t."Status" = 'Cancelled' THEN 'Cancelled' WHEN t."Status" = 'Completed' THEN 'Completed' WHEN b."Status" = 'Confirmed' AND b."PickupState" = 'DroppedOff' THEN 'Completed' WHEN t."Status" = 'InProgress' AND b."Status" = 'Confirmed' AND b."PickupState" <> 'DroppedOff' THEN 'InProgress' ELSE b."Status" END::text, b."Seats",
             NOT EXISTS (SELECT 1 FROM "UserBlocks" ub WHERE (ub."UserId" = {user} AND ub."TargetId" = t."DriverId") OR (ub."UserId" = t."DriverId" AND ub."TargetId" = {user})),
             (SELECT c."Id" FROM "Conversations" c WHERE c."TripId" = t."Id" AND c."PassengerId" = {user})
         FROM "Bookings" b JOIN "Trips" t ON t."Id" = b."TripId" JOIN "Users" driver ON driver."Id" = t."DriverId"
         JOIN "Locations" f ON f."Id" = t."FromLocationId" JOIN "Locations" d ON d."Id" = t."ToLocationId"
         WHERE b."PassengerId" = {user}
         """);
-    private IQueryable<JourneyDto> Upcoming(Guid user) { var now = clock.GetUtcNow(); return JourneyRows(user).Where(x => x.DepartureAt > now && (x.Status == "Published" || x.Status == "Confirmed")); }
+    private IQueryable<JourneyDto> Upcoming(Guid user) { var now = clock.GetUtcNow(); return JourneyRows(user).Where(x => x.Status == "InProgress" || (x.DepartureAt > now && (x.Status == "Published" || x.Status == "Confirmed"))); }
     public async Task<PageDto<JourneyDto>> Journeys(Guid user, string view, int page, CancellationToken ct)
     {
         MobilityRules.Page(page); var now = clock.GetUtcNow();
-        var q = view switch { "upcoming" => JourneyRows(user).Where(x => x.DepartureAt > now && (x.Status == "Published" || x.Status == "Confirmed" || x.Status == "Pending")), "pending" => JourneyRows(user).Where(x => x.Status == "Pending" && x.DepartureAt > now),
-            "history" => JourneyRows(user).Where(x => x.DepartureAt <= now || x.Status == "Cancelled" || x.Status == "Rejected" || x.Status == "Completed"),
+        var q = view switch { "upcoming" => JourneyRows(user).Where(x => x.Status == "InProgress" || (x.DepartureAt > now && (x.Status == "Published" || x.Status == "Confirmed" || x.Status == "Pending"))), "pending" => JourneyRows(user).Where(x => x.Status == "Pending" && x.DepartureAt > now),
+            "history" => JourneyRows(user).Where(x => x.Status != "InProgress" && (x.DepartureAt <= now || x.Status == "Cancelled" || x.Status == "Rejected" || x.Status == "Completed")),
             _ => throw new OperationException(400, "Оберіть розділ поїздок.") };
         var total = await q.CountAsync(ct);
         var ordered = view == "history" ? q.OrderByDescending(x => x.DepartureAt) : q.OrderBy(x => x.DepartureAt);

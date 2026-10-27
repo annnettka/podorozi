@@ -1,0 +1,13 @@
+.git
+.local
+.codex
+.agents
+**/bin
+**/obj
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+**/*.log
+**/*.key
+**/*.pem

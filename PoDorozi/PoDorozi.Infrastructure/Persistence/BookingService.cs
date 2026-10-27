@@ -3,7 +3,7 @@ using PoDorozi.Application;
 using PoDorozi.Domain;
 namespace PoDorozi.Infrastructure.Persistence;
 
-public sealed class BookingService(AppDbContext db, ITripRepository trips, TimeProvider clock) : IBookingService
+public sealed class BookingService(AppDbContext db, ITripRepository trips, TimeProvider clock, RoadFeasibility roads) : IBookingService
 {
     private DateTimeOffset Now => clock.GetUtcNow();
     private async Task LockAccounts(Guid trip, Guid user, Guid? passenger, bool allowPending, CancellationToken ct)
@@ -15,16 +15,17 @@ public sealed class BookingService(AppDbContext db, ITripRepository trips, TimeP
     private async Task<Trip> LockTrip(Guid id, CancellationToken ct) =>
         await db.Trips.FromSqlInterpolated($"SELECT * FROM \"Trips\" WHERE \"Id\" = {id} FOR UPDATE").SingleOrDefaultAsync(ct)
         ?? throw new OperationException(404, "Поїздку не знайдено.");
-    private void Active(Trip t) { if (t.Status != TripStatus.Published || t.DepartureAt <= Now) throw new OperationException(409, "Поїздка вже не активна."); }
+    private void Active(Trip t) { if (t.Status != TripStatus.InProgress && (t.Status != TripStatus.Published || t.DepartureAt <= Now)) throw new OperationException(409, "Поїздка вже не активна."); }
     private async Task Capacity(Trip t, int seats, CancellationToken ct, Guid? excluding = null)
     {
-        var used = await db.Bookings.Where(b => b.TripId == t.Id && b.Status == BookingStatus.Confirmed && b.Id != excluding).SumAsync(b => (int?)b.Seats, ct) ?? 0;
+        var used = await db.Bookings.Where(b => b.TripId == t.Id && b.Status == BookingStatus.Confirmed && b.PickupState != "DroppedOff" && b.Id != excluding).SumAsync(b => (int?)b.Seats, ct) ?? 0;
         if (seats > t.Seats - used) throw new OperationException(409, "У поїздці вже недостатньо вільних місць.");
     }
     private async Task<BookingDto> Dto(Booking b, CancellationToken ct)
     {
         var p = await db.Users.AsNoTracking().SingleAsync(u => u.Id == b.PassengerId, ct);
-        return new(b.Id, (await trips.Find(b.TripId, ct))!, new(p.Id, p.DeletionRequestedAt != null ? "Профіль недоступний" : p.DisplayName, p.DeletionRequestedAt != null ? null : p.PhotoUrl), b.Seats, p.DeletionRequestedAt != null ? null : b.Message, b.Status.ToString(), b.CreatedAt);
+        return new(b.Id, (await trips.Find(b.TripId, ct))!, new(p.Id, p.DeletionRequestedAt != null ? "Профіль недоступний" : p.DisplayName, p.DeletionRequestedAt != null ? null : p.PhotoUrl), b.Seats, p.DeletionRequestedAt != null ? null : b.Message, b.Status.ToString(), b.CreatedAt,
+            Pickup:b.PickupLatitude==null?null:new(b.PickupLatitude.Value,b.PickupLongitude!.Value),Dropoff:b.DropoffLatitude==null?null:new(b.DropoffLatitude.Value,b.DropoffLongitude!.Value),PickupState:b.PickupState);
     }
     public async Task<BookingDto> Request(Guid user, Guid trip, BookingInput input, CancellationToken ct)
     {
@@ -33,6 +34,7 @@ public sealed class BookingService(AppDbContext db, ITripRepository trips, TimeP
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await LockAccounts(trip, user, null, false, ct);
         var t = await LockTrip(trip, ct);
+        if(t.Status==TripStatus.InProgress) throw new OperationException(409,"Для посадки під час руху скористайтеся «Хочу з вами» й оберіть безпечну точку попереду.");
         if (t.DriverId == user) throw new OperationException(400, "Не можна бронювати власну поїздку.");
         var b = await db.Bookings.SingleOrDefaultAsync(b => b.PassengerId == user && b.SubmissionKey == input.SubmissionKey, ct)
             ?? await db.Bookings.SingleOrDefaultAsync(b => b.TripId == trip && b.PassengerId == user, ct);
@@ -42,6 +44,7 @@ public sealed class BookingService(AppDbContext db, ITripRepository trips, TimeP
             return await Dto(b, ct);
         }
         Active(t); await MobilityRules.Unblocked(db, user, t.DriverId, ct); await Capacity(t, input.Seats, ct);
+        if(await db.Bookings.CountAsync(b=>b.TripId==trip && b.Status==BookingStatus.Pending,ct)>=20) throw new OperationException(409,"У водія вже багато нерозглянутих запитів. Спробуйте іншу поїздку.");
         b = new Booking { TripId = trip, PassengerId = user, Seats = input.Seats, Message = message, SubmissionKey = input.SubmissionKey, Status = BookingStatus.Pending, CreatedAt = Now, UpdatedAt = Now };
         db.Bookings.Add(b); MobilityRules.Notify(db, t.DriverId, "Новий запит на місця у вашій поїздці.", $"booking_{b.Id}", Now);
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); return await Dto(b, ct);
@@ -81,8 +84,13 @@ public sealed class BookingService(AppDbContext db, ITripRepository trips, TimeP
         Active(t);
         if (b.Status is BookingStatus.Rejected or BookingStatus.Cancelled || (next != BookingStatus.Cancelled && b.Status != BookingStatus.Pending))
             throw new OperationException(409, "Статус бронювання вже змінився.");
-        if (next == BookingStatus.Confirmed) { await MobilityRules.Unblocked(db, user, b.PassengerId, ct); await Capacity(t, b.Seats, ct, b.Id); }
+        if (next == BookingStatus.Confirmed) {
+            await MobilityRules.Unblocked(db, user, b.PassengerId, ct); await Capacity(t, b.Seats, ct, b.Id);
+            if(b.PickupLatitude!=null && b.DropoffLatitude!=null) { var f=await roads.Check(t,new(b.PickupLatitude.Value,b.PickupLongitude!.Value),new(b.DropoffLatitude.Value,b.DropoffLongitude!.Value),ct);b.DetourSeconds=f.DetourSeconds; }
+            else if(t.Status==TripStatus.InProgress) throw new OperationException(409,"Для посадки під час руху потрібна перевірена точка попереду.");
+        }
         b.Status = next; b.UpdatedAt = Now;
+        if(next is BookingStatus.Cancelled or BookingStatus.Rejected) ClearPickup(b);
         var text = next switch { BookingStatus.Confirmed => "Водій підтвердив ваші місця.", BookingStatus.Rejected => "Водій відхилив запит на місця.", _ => "Бронювання скасовано." };
         MobilityRules.Notify(db, user == t.DriverId ? b.PassengerId : t.DriverId, text, $"booking_{b.Id}", Now);
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); return await Dto(b, ct);
@@ -94,9 +102,10 @@ public sealed class BookingService(AppDbContext db, ITripRepository trips, TimeP
             .Union(db.TripOffers.Where(o => o.TripId == trip && (o.Status == OfferStatus.Pending || o.Status == OfferStatus.Accepted)).Select(o => o.RideRequest.PassengerId)).ToListAsync(ct);
         await AccountGuard.Lock(db, participants.Append(user), true, ct); var t = await LockTrip(trip, ct);
         if (t.DriverId != user) throw new OperationException(404, "Поїздку не знайдено.");
-        if (t.Status == TripStatus.Cancelled) return; Active(t); t.Cancel();
+        if (t.Status == TripStatus.Cancelled) return; Active(t); t.Cancel(Now);
+        await db.TripPositions.Where(p=>p.TripId==trip).ExecuteDeleteAsync(ct);
         var bookings = await db.Bookings.Where(b => b.TripId == trip && (b.Status == BookingStatus.Pending || b.Status == BookingStatus.Confirmed)).ToListAsync(ct);
-        foreach (var b in bookings) { b.Status = BookingStatus.Cancelled; b.UpdatedAt = Now; MobilityRules.Notify(db, b.PassengerId, "Водій скасував поїздку.", $"booking_{b.Id}", Now); }
+        foreach (var b in bookings) { b.Status = BookingStatus.Cancelled; b.UpdatedAt = Now; ClearPickup(b); MobilityRules.Notify(db, b.PassengerId, "Водій скасував поїздку.", $"booking_{b.Id}", Now); }
         var offers = await db.TripOffers.Include(o => o.RideRequest).Where(o => o.TripId == trip && (o.Status == OfferStatus.Pending || o.Status == OfferStatus.Accepted)).ToListAsync(ct);
         foreach (var o in offers) { o.Status = OfferStatus.Cancelled; o.UpdatedAt = Now; MobilityRules.Notify(db, o.RideRequest.PassengerId, "Поїздку у пропозиції скасовано.", $"offer_{o.Id}", Now); }
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
@@ -118,6 +127,7 @@ public sealed class BookingService(AppDbContext db, ITripRepository trips, TimeP
         var existing = await db.TripOffers.SingleOrDefaultAsync(o => o.TripId == t.Id && o.RideRequestId == request, ct);
         if (existing is not null) return await Dto(existing, ct);
         Active(t);
+        if(t.Status==TripStatus.InProgress) throw new OperationException(409,"Пропозиції на запити створюються до старту. Для поїздки в русі доступний перевірений підбір.");
         if (r.PassengerId == user || r.Status != RideRequestStatus.Open || r.DepartureAt <= Now) throw new OperationException(409, "Запит уже неактивний або належить вам.");
         if (r.FromLocationId != t.FromLocationId || r.ToLocationId != t.ToLocationId || Math.Abs((r.DepartureAt - t.DepartureAt).TotalHours) > 2)
             throw new OperationException(400, "Оберіть той самий напрямок і час у межах двох годин від запиту.");
@@ -138,7 +148,7 @@ public sealed class BookingService(AppDbContext db, ITripRepository trips, TimeP
         if (o.Status != OfferStatus.Pending) throw new OperationException(409, "Пропозиція вже має інший статус.");
         if (accept)
         {
-            Active(t); if (r.Status != RideRequestStatus.Open || r.DepartureAt <= Now) throw new OperationException(409, "Запит уже неактивний.");
+            Active(t); if(t.Status==TripStatus.InProgress) throw new OperationException(409,"Після старту потрібен новий перевірений запит на посадку."); if (r.Status != RideRequestStatus.Open || r.DepartureAt <= Now) throw new OperationException(409, "Запит уже неактивний.");
             await MobilityRules.Unblocked(db, user, t.DriverId, ct);
             var b = await db.Bookings.SingleOrDefaultAsync(b => b.TripId == t.Id && b.PassengerId == user, ct);
             if (b is not null && (b.Status is BookingStatus.Cancelled or BookingStatus.Rejected || b.Seats != r.Seats)) throw new OperationException(409, "У вас уже є інше бронювання цієї поїздки.");
@@ -167,5 +177,10 @@ public sealed class BookingService(AppDbContext db, ITripRepository trips, TimeP
         var offer = await db.TripOffers.AsNoTracking().SingleOrDefaultAsync(o => o.Id == id && (o.Trip.DriverId == user || o.RideRequest.PassengerId == user), ct)
             ?? throw new OperationException(404, "Пропозицію не знайдено.");
         return (await Dto(offer, ct)) with { ObservedAt = observedAt };
+    }
+    internal static void ClearPickup(Booking b)
+    {
+        b.PickupLatitude=null;b.PickupLongitude=null;b.DropoffLatitude=null;b.DropoffLongitude=null;
+        b.PickupProgressMeters=null;b.DropoffProgressMeters=null;b.DetourSeconds=null;b.ApproachAlerts=false;
     }
 }

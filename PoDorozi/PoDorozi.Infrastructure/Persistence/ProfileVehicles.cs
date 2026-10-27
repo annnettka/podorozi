@@ -21,6 +21,8 @@ public sealed partial class ProfileVehicles(AppDbContext db, IIdentityService id
             district = parsed;
         }
         var user = await db.Users.SingleAsync(x => x.Id == userId, ct);
+        if (input.PreferredNavigation is not (null or "GoogleMaps" or "Waze")) throw new OperationException(400,"Оберіть Google Maps або Waze.");
+        if (input.PreferredNavigation != null) user.PreferredNavigation = input.PreferredNavigation;
         user.PreferredDistrict = district; user.AllowTelegramContact = input.AllowTelegramContact;
         user.NotificationsEnabled = input.NotificationsEnabled; user.UpdatedAt = clock.GetUtcNow(); await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct); return (await identity.Profile(userId, ct))!;

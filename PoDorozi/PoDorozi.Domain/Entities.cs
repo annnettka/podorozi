@@ -14,6 +14,7 @@ public sealed class User
     public DateTimeOffset? DeletionRequestedAt { get; set; }
     // Structural history placeholders have no login or personal profile.
     public bool IsDeleted { get; set; }
+    public string PreferredNavigation { get; set; } = "GoogleMaps";
 }
 
 public sealed class ExternalLogin
@@ -52,7 +53,7 @@ public sealed class Location
     public string? CoordinateSource { get; set; }
 }
 
-public enum TripStatus { Published, Completed, Cancelled }
+public enum TripStatus { Published, Completed, Cancelled, InProgress }
 
 public sealed class Trip
 {
@@ -72,11 +73,40 @@ public sealed class Trip
     public string? Notes { get; private set; }
     public TripStatus Status { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
+    public Guid? RoutePlanId { get; private set; }
+    public RoutePlan? RoutePlan { get; private set; }
+    public bool AllowJoiningInProgress { get; private set; }
+    public bool LocationSharingEnabled { get; private set; }
+    public DateTimeOffset? StartedAt { get; private set; }
+    public DateTimeOffset? EndedAt { get; private set; }
     public double? FromLatitude { get; private set; }
     public double? FromLongitude { get; private set; }
     public double? ToLatitude { get; private set; }
     public double? ToLongitude { get; private set; }
-    public void Cancel() => Status = TripStatus.Cancelled;
+    public void Cancel(DateTimeOffset? now = null)
+    {
+        if (Status == TripStatus.Completed) throw new OperationException(409, "Завершену поїздку не можна скасувати.");
+        Status = TripStatus.Cancelled; LocationSharingEnabled = false; EndedAt = now;
+    }
+    public void Start(DateTimeOffset now)
+    {
+        if (Status == TripStatus.InProgress) return;
+        if (Status != TripStatus.Published || RoutePlanId == null || now < DepartureAt.AddMinutes(-30) || now > DepartureAt.AddHours(6))
+            throw new OperationException(409, "Старт доступний із розрахованим маршрутом від 30 хв до виїзду до 6 год після нього.");
+        Status = TripStatus.InProgress; StartedAt = now;
+    }
+    public void Finish(DateTimeOffset now)
+    {
+        if (Status == TripStatus.Completed) return;
+        if (Status != TripStatus.InProgress) throw new OperationException(409, "Завершити можна лише розпочату поїздку.");
+        Status = TripStatus.Completed; EndedAt = now; LocationSharingEnabled = false;
+    }
+    public void ShareLocation(bool enabled)
+    {
+        if (Status != TripStatus.InProgress) throw new OperationException(409, "Геолокація доступна лише під час поїздки.");
+        LocationSharingEnabled = enabled;
+    }
+    public void SetRoute(Guid? route, bool allowJoining) { RoutePlanId = route; AllowJoiningInProgress = allowJoining && route != null; }
 
     public static Trip Create(Guid driverId, Guid from, Guid to, DateTimeOffset departure,
         int seats, decimal price, string? notes, Guid? vehicleId, DateTimeOffset now, GeoPoint? fromPoint = null, GeoPoint? toPoint = null)

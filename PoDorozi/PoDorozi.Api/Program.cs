@@ -22,6 +22,7 @@ builder.Services.AddAuthorization();
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = 429;
+    o.AddPolicy("routing",ctx=>RateLimitPartition.GetFixedWindowLimiter(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)??"anonymous",_=>new FixedWindowRateLimiterOptions {PermitLimit=6,Window=TimeSpan.FromMinutes(1),QueueLimit=0}));
     o.AddPolicy("auth", ctx => RateLimitPartition.GetFixedWindowLimiter(ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 15, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     o.AddPolicy("mobility", ctx => RateLimitPartition.GetFixedWindowLimiter(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
@@ -81,6 +82,7 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI(o => o.SwaggerEndpoint("/openapi/v1.json", "ПоДорозі API v1"));
 }
 app.MapGet("/health/live", () => Results.Ok(new { status = "ok" }));
+app.MapHealthChecks("/health/routing",new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions { Predicate=r=>r.Name=="routing" });
 var api = app.MapGroup("/api/v1");
 api.MapPost("/auth/telegram", async (TelegramAuthRequest input, IIdentityService identity, ISessionService sessions, HttpContext ctx, CancellationToken ct) =>
 {
@@ -140,6 +142,7 @@ api.MapGet("/ride-requests/{id:guid}", async (Guid id, IRideRequestRepository re
 api.MapPost("/ride-requests/{id:guid}/cancel", async (Guid id, IRideRequestRepository repo, ClaimsPrincipal user, CancellationToken ct) =>
     await repo.Cancel(id, CurrentUser.Id(user), ct) ? Results.NoContent() : Results.NotFound()).RequireAuthorization();
 api.MapMobility();
+api.MapRoadMobility();
 app.Run();
 
 public partial class Program;

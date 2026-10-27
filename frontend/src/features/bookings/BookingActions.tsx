@@ -10,7 +10,7 @@ import { AuthGate, ErrorState, Loading } from '../../components/ui/Primitives';
 export function BookingActions({ booking }: { booking: Booking }) {
   const { user } = useAuth(); const cache = useQueryClient(); const [confirm, setConfirm] = useState(false);
   const action = useMutation({ mutationFn: (value: string) => api.bookingAction(booking.id, value), onSuccess: async () => { setConfirm(false); await cache.invalidateQueries(); } });
-  const active = Date.parse(booking.trip.departureAt) > Date.now() && booking.trip.status === 'Published';
+  const active = booking.trip.status==='InProgress' || (Date.parse(booking.trip.departureAt) > Date.now() && booking.trip.status === 'Published');
   return <div className="booking-actions"><StatusBadge status={booking.status} /><p>{booking.seats} місць · {booking.trip.pricePerSeat ? `${booking.trip.pricePerSeat} грн / місце` : 'Без внеску'}</p>
     {booking.message && <p className="message-text">{booking.message}</p>}
     {active && booking.status === 'Pending' && booking.trip.driver.id === user?.id && <div className="action-row"><button className="button primary" disabled={action.isPending} onClick={() => action.mutate('confirm')}>Підтвердити місця</button><button className="button secondary" disabled={action.isPending} onClick={() => action.mutate('reject')}>Відхилити</button></div>}

@@ -28,9 +28,12 @@ public sealed partial class AccountRequests(AppDbContext db, TimeProvider clock,
         var active = db.Trips.Where(t => t.Status == TripStatus.Published && (t.DriverId == user ||
             db.Bookings.Any(b => b.TripId == t.Id && b.PassengerId == user && b.Status == BookingStatus.Confirmed)));
         var departure = await active.Where(t => t.DepartureAt <= now && t.DepartureAt > since).MaxAsync(t => (DateTimeOffset?)t.DepartureAt, ct);
+        var moving=await db.Trips.Where(t=>t.Status==TripStatus.InProgress && (t.DriverId==user || db.Bookings.Any(b=>b.TripId==t.Id && b.PassengerId==user && b.Status==BookingStatus.Confirmed && b.PickupState!="DroppedOff")))
+            .MaxAsync(t=>(DateTimeOffset?)t.StartedAt,ct);
+        var protectedUntil=departure?.AddHours(24);if(moving?.AddHours(12)>protectedUntil || (moving!=null && protectedUntil==null)) protectedUntil=moving.Value.AddHours(12);
         return new(await db.Trips.CountAsync(t => t.DriverId == user && t.Status == TripStatus.Published && t.DepartureAt > now, ct),
             await db.Bookings.CountAsync(b => b.PassengerId == user && b.Trip.Status == TripStatus.Published && b.Trip.DepartureAt > now && (b.Status == BookingStatus.Pending || b.Status == BookingStatus.Confirmed), ct),
-            await db.RideRequests.CountAsync(r => r.PassengerId == user && r.Status == RideRequestStatus.Open && r.DepartureAt > now, ct), departure?.AddHours(24));
+            await db.RideRequests.CountAsync(r => r.PassengerId == user && r.Status == RideRequestStatus.Open && r.DepartureAt > now, ct), protectedUntil);
     }
     public async Task<AccountDeletionDto> Request(Guid user, AccountDeletionInput input, CancellationToken ct)
     {

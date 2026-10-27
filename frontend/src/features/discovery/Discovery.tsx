@@ -1,4 +1,5 @@
 import { NoSearchResults } from './NoSearchResults';
+import { RoadDiscovery } from '../roads/RoadDiscovery';
 import type { SearchDraft } from '../../shared/searchDraft';
 import { districts } from '../../shared/districts';
 import { createContext, useContext, useState, useEffect } from 'react';
@@ -29,16 +30,17 @@ export function Discovery({ filters, draft, changeSearch }: { filters: TripFilte
   const { role } = useContext(Context); const { user } = useAuth();
   const [scope, setScope] = useState<string | null>(null); const [search, setSearch] = useState(''); const [applied, setApplied] = useState('');
   const [page, setPage] = useState(1); const [settings, setSettings] = useState(false);
-  const selected = scope ?? (user?.preferredDistrict ? 'mine' : 'all');
+  const selected = (role==='driver'&&scope==='road'?null:scope) ?? (user?.preferredDistrict ? 'mine' : 'all');
   const effective: TripFilters = { ...filters, page, search: applied || undefined, scope: districts.some(([id]) => id === selected) ? 'all' : selected,
     originDistrict: selected === 'mine' ? user?.preferredDistrict ?? undefined : districts.some(([id]) => id === selected) ? selected : undefined };
-  const trips = useQuery({ queryKey: ['discovery-trips', user?.id, effective], enabled: role === 'passenger', queryFn: ({ signal }) => user ? api.discoveryTrips(effective, signal) : api.trips(effective, signal) });
+  const trips = useQuery({ queryKey: ['discovery-trips', user?.id, effective], enabled: role === 'passenger' && selected !== 'road', queryFn: ({ signal }) => user ? api.discoveryTrips(effective, signal) : api.trips(effective, signal) });
   const requests = useQuery({ queryKey: ['discovery-requests', user?.id, effective], enabled: role === 'driver' && !!user, queryFn: ({ signal }) => api.discoveryRequests(effective, signal) });
   const result = role === 'passenger' ? trips : requests;
   const choose = (id: string) => { setScope(id); setPage(1); };
   const content = <><div className="discovery-toolbar"><div className="district-chips" aria-label="Район відправлення">
     {user?.preferredDistrict && <button aria-pressed={selected === 'mine'} onClick={() => choose('mine')}>Мій район</button>}
     <button aria-pressed={selected === 'all'} onClick={() => choose('all')}>Усі</button>
+    {role==='passenger'&&<button aria-pressed={selected==='road'} onClick={()=>choose('road')}>По дорозі</button>}
     {districts.map(([id, name]) => <button key={id} aria-pressed={selected === id} onClick={() => choose(id)}>{name}</button>)}
     <button aria-pressed={selected === 'nearby'} onClick={() => choose('nearby')}>Поруч зі Львовом</button></div>
     <p className="field-hint">Район відправлення · напрямок прибуття будь-який{selected === 'mine' ? ` · ${districts.find(([id]) => id === user?.preferredDistrict)?.[1] ?? ''}` : ''}</p>
@@ -46,7 +48,7 @@ export function Discovery({ filters, draft, changeSearch }: { filters: TripFilte
     {user && <button className="text-button" aria-expanded={settings} onClick={() => setSettings(v => !v)}>{user.preferredDistrict ? 'Змінити мій район' : 'Обрати мій район'}</button>}
     {user && !user.preferredDistrict && !settings && <p className="notice">Поки показуємо все місто. Оберіть район, щоб наступного разу бачити поїздки поруч. Геолокація для цього не потрібна.</p>}
     {settings && <PreferencesPanel districtOnly />}</div>
-    {result.isPending ? <div className="discovery-skeleton" role="status" aria-label="Завантажуємо результати"><div /><div /><div /></div> : result.isError ? <ErrorState error={result.error} retry={() => void result.refetch()} /> : <>
+    {selected==='road' && role==='passenger' ? <RoadDiscovery filters={filters} draft={draft} /> : result.isPending ? <div className="discovery-skeleton" role="status" aria-label="Завантажуємо результати"><div /><div /><div /></div> : result.isError ? <ErrorState error={result.error} retry={() => void result.refetch()} /> : <>
       <p className="results-count" aria-live="polite">Знайдено: {result.data?.totalCount ?? 0}</p>
       {!result.data?.items.length ? role === 'passenger' ? <NoSearchResults draft={draft ?? { from: filters.fromLocationId ?? '', to: filters.toLocationId ?? '', date: '', time: '', seats: filters.minSeats ?? 1, comment: '' }} changeSearch={changeSearch} /> : <EmptyState title="Тут ще є місце для ваших планів" description="Спробуйте «Усі», інший район або змініть пошук."><Link className="button primary" to="/create-trip">Опублікувати поїздку</Link></EmptyState>
         : role === 'passenger' ? <div className="trip-grid">{trips.data?.items.map(t => <TripCard key={t.id} trip={t} />)}</div> : <div className="request-grid">{requests.data?.items.map(r => <RequestCard key={r.id} request={r} />)}</div>}

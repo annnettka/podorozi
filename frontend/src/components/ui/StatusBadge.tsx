@@ -7,6 +7,7 @@ export function statusPresentation(status: string) {
     case 'Cancelled': return { label: 'Скасовано', tone: 'cancelled', Icon: Ban };
     case 'Completed': return { label: 'Завершено', tone: 'completed', Icon: Flag };
     case 'Published': return { label: 'Заплановано', tone: 'planned', Icon: Route };
+    case 'InProgress': return { label: 'У дорозі', tone: 'confirmed', Icon: Route };
     default: return { label: 'Статус оновлюється', tone: 'neutral', Icon: Clock3 };
   }
 }

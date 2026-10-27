@@ -1,0 +1,73 @@
+# Merge with deploy/routing/compose.yaml. Nothing here is started automatically.
+# POSTGRES_VOLUME must identify the existing reviewed volume, never a new guessed one.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set the existing database name}
+      POSTGRES_USER: ${POSTGRES_USER:?Set the existing database user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set the existing password in a private env file}
+    volumes: ["existing-postgres:/var/lib/postgresql/data"]
+    networks: [backend]
+    mem_limit: 1024m
+    memswap_limit: 1024m
+    cpus: '0.60'
+    command: ['postgres', '-c', 'shared_buffers=256MB', '-c', 'work_mem=4MB', '-c', 'max_connections=30']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB']
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+  api:
+    image: podorozi-api:reviewed
+    build: {context: ../.., dockerfile: deploy/api/Dockerfile}
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__DefaultConnection: ${PODOROZI_CONNECTION_STRING:?Set the existing PostgreSQL connection including Maximum Pool Size=20}
+      Telegram__BotToken: ${TELEGRAM_BOT_TOKEN:?Set through a private env file or deployment secrets}
+      Telegram__BotUsername: ${TELEGRAM_BOT_USERNAME:-}
+      Telegram__NotificationsEnabled: ${TELEGRAM_NOTIFICATIONS_ENABLED:-false}
+      Routing__Osrm__BaseUrl: ${OSRM_BASE_URL:-http://osrm:5000}
+      Routing__Osrm__AllowPrivateHttp: 'true'
+      Routing__MatchingCandidateLimit: '3'
+      AccountDeletion__AdministratorUserIds__0: ${ACCOUNT_DELETION_ADMIN_ID:-00000000-0000-0000-0000-000000000000}
+      ReverseProxy__KnownProxies__0: '172.31.87.3'
+    depends_on:
+      postgres: {condition: service_healthy}
+    # No OSRM health dependency: auth/bookings/district search survive its outage.
+    networks:
+      routing: {}
+      backend: {}
+      edge: {ipv4_address: 172.31.87.2}
+    mem_limit: 768m
+    memswap_limit: 768m
+    cpus: '0.60'
+    pids_limit: 128
+    restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: '5m', max-file: '2'}}
+  web:
+    image: podorozi-web:reviewed
+    build:
+      context: ../..
+      dockerfile: deploy/web/Dockerfile
+      args:
+        VITE_TELEGRAM_APP_URL: ${VITE_TELEGRAM_APP_URL:-}
+        VITE_SUPPORT_URL: ${VITE_SUPPORT_URL:-}
+        VITE_MAP_TILE_URL: ${VITE_MAP_TILE_URL:-}
+    ports: ['127.0.0.1:8088:80']
+    networks:
+      edge: {ipv4_address: 172.31.87.3}
+    mem_limit: 64m
+    memswap_limit: 64m
+    cpus: '0.05'
+    depends_on: [api]
+    restart: unless-stopped
+networks:
+  backend: {internal: true}
+  edge:
+    ipam: {config: [{subnet: 172.31.87.0/24}]}
+volumes:
+  existing-postgres:
+    external: true
+    name: ${POSTGRES_VOLUME:?Supply the actual existing PostgreSQL volume; do not create or delete it through this stack}

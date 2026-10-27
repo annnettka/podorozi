@@ -5,11 +5,11 @@ using PoDorozi.Domain;
 
 namespace PoDorozi.Infrastructure.Persistence;
 
-public sealed class TripRepository(AppDbContext db) : ITripRepository
+public sealed class TripRepository(AppDbContext db, TimeProvider clock) : ITripRepository
 {
     private Expression<Func<Trip, TripDto>> Project => t => new(t.Id,
         new(t.FromLocation.Id, t.FromLocation.Name, t.FromLocation.Area, t.FromLatitude ?? t.FromLocation.Latitude, t.FromLongitude ?? t.FromLocation.Longitude, t.FromLatitude != null ? "user" : t.FromLocation.CoordinateSource),
-        new(t.ToLocation.Id, t.ToLocation.Name, t.ToLocation.Area, t.ToLatitude ?? t.ToLocation.Latitude, t.ToLongitude ?? t.ToLocation.Longitude, t.ToLatitude != null ? "user" : t.ToLocation.CoordinateSource), t.DepartureAt, t.Seats - (db.Bookings.Where(b => b.TripId == t.Id && b.Status == BookingStatus.Confirmed).Sum(b => (int?)b.Seats) ?? 0),
+        new(t.ToLocation.Id, t.ToLocation.Name, t.ToLocation.Area, t.ToLatitude ?? t.ToLocation.Latitude, t.ToLongitude ?? t.ToLocation.Longitude, t.ToLatitude != null ? "user" : t.ToLocation.CoordinateSource), t.DepartureAt, t.Seats - (db.Bookings.Where(b => b.TripId == t.Id && b.Status == BookingStatus.Confirmed && b.PickupState != "DroppedOff").Sum(b => (int?)b.Seats) ?? 0),
         t.PricePerSeat, t.Driver.DeletionRequestedAt == null ? t.Notes : null, t.Status.ToString(), new(t.Driver.Id, t.Driver.DeletionRequestedAt != null ? "Профіль недоступний" : t.Driver.DisplayName, t.Driver.DeletionRequestedAt != null ? null : t.Driver.PhotoUrl),
         t.Vehicle == null || t.Driver.DeletionRequestedAt != null ? null : new(t.Vehicle.Make, t.Vehicle.Model, t.Vehicle.Color, t.Vehicle.Year));
 
@@ -23,6 +23,7 @@ public sealed class TripRepository(AppDbContext db) : ITripRepository
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await AccountGuard.Lock(db, [trip.DriverId], false, ct);
+        if (trip.RoutePlanId is {} route) await RouteStore.Attach(db, trip, route, clock.GetUtcNow(), ct);
         if (trip.VehicleId is {} vehicleId) {
             // Serialize publication with vehicle editing/archiving.
             var vehicle = await db.Vehicles.FromSqlInterpolated($"SELECT * FROM \"Vehicles\" WHERE \"Id\" = {vehicleId} FOR UPDATE").SingleOrDefaultAsync(ct);
@@ -45,10 +46,10 @@ public sealed class TripRepository(AppDbContext db) : ITripRepository
         if (driverId is { } driver)
         {
             q = q.Where(x => x.DriverId == driver);
-            q = f.Period == "past" ? q.Where(x => x.DepartureAt <= now || x.Status != TripStatus.Published)
-                : q.Where(x => x.DepartureAt > now && x.Status == TripStatus.Published);
+            q = f.Period == "past" ? q.Where(x => x.Status != TripStatus.InProgress && (x.DepartureAt <= now || x.Status != TripStatus.Published))
+                : q.Where(x => (x.DepartureAt > now && x.Status == TripStatus.Published) || x.Status == TripStatus.InProgress);
         }
-        else q = q.Where(x => x.Status == TripStatus.Published && x.DepartureAt > now && x.Driver.DeletionRequestedAt == null && !x.Driver.IsDeleted);
+        else q = q.Where(x => ((x.Status == TripStatus.Published && x.DepartureAt > now) || x.Status == TripStatus.InProgress) && x.Driver.DeletionRequestedAt == null && !x.Driver.IsDeleted);
         if (f.FromLocationId is { } from) q = q.Where(x => x.FromLocationId == from);
         if (f.ToLocationId is { } to) q = q.Where(x => x.ToLocationId == to);
         if (f.DepartureFrom is { } start) { var utc = start.ToUniversalTime(); q = q.Where(x => x.DepartureAt >= utc); }
@@ -58,7 +59,7 @@ public sealed class TripRepository(AppDbContext db) : ITripRepository
         if (f.NearbyOnly) q = q.Where(x => x.FromLocation.District == null);
         if (!string.IsNullOrWhiteSpace(f.Search)) { var pattern = "%" + f.Search.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
             q = q.Where(x => EF.Functions.ILike(x.FromLocation.Name, pattern) || EF.Functions.ILike(x.ToLocation.Name, pattern) || EF.Functions.ILike(x.Notes ?? "", pattern) || EF.Functions.ILike(x.Driver.DisplayName, pattern)); }
-        if (!(driverId.HasValue && f.IncludeFull)) q = q.Where(x => x.Seats - (db.Bookings.Where(b => b.TripId == x.Id && b.Status == BookingStatus.Confirmed).Sum(b => (int?)b.Seats) ?? 0) >= f.MinSeats);
+        if (!(driverId.HasValue && f.IncludeFull)) q = q.Where(x => x.Seats - (db.Bookings.Where(b => b.TripId == x.Id && b.Status == BookingStatus.Confirmed && b.PickupState != "DroppedOff").Sum(b => (int?)b.Seats) ?? 0) >= f.MinSeats);
         if (f.FreeOnly) q = q.Where(x => x.PricePerSeat == 0);
         var total = await q.CountAsync(ct);
         var ordered = driverId.HasValue && f.Period == "past" ? q.OrderByDescending(x => x.DepartureAt).ThenBy(x => x.Id)

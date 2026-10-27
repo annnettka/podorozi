@@ -16,6 +16,15 @@ public sealed class Booking
     public Guid SubmissionKey { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
+    public double? PickupLatitude { get; set; }
+    public double? PickupLongitude { get; set; }
+    public double? DropoffLatitude { get; set; }
+    public double? DropoffLongitude { get; set; }
+    public double? PickupProgressMeters { get; set; }
+    public double? DropoffProgressMeters { get; set; }
+    public string PickupState { get; set; } = "Waiting";
+    public bool ApproachAlerts { get; set; }
+    public double? DetourSeconds { get; set; }
 }
 public sealed class TripOffer
 {
@@ -59,6 +68,7 @@ public sealed class Notification
     public string Target { get; set; } = "";
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? ReadAt { get; set; }
+    public string? DedupKey { get; set; }
 }
 public sealed class NotificationOutbox
 {

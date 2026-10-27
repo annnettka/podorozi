@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using PoDorozi.Application;
 using PoDorozi.Infrastructure.Auth;
 using PoDorozi.Infrastructure.Persistence;
+using PoDorozi.Infrastructure.Routing;
 
 namespace PoDorozi.Infrastructure;
 
@@ -29,6 +30,11 @@ public static class DependencyInjection
         services.AddScoped<ICommunicationService, CommunicationService>();
         services.AddScoped<IInboxService, InboxService>();
         services.AddScoped<IAccountRequests, AccountRequests>();
+        services.AddSingleton<RoutingBudget>();
+        services.AddHttpClient<IRoutingProvider, OsrmRoutingProvider>(c => c.Timeout = TimeSpan.FromSeconds(3)).RemoveAllLoggers();
+        services.AddScoped<IRoadTrips, RoadTrips>(); services.AddScoped<RoadFeasibility>(); services.AddScoped<IActiveTrips, ActiveTrips>();
+        services.AddHealthChecks().AddCheck<RoutingHealthCheck>("routing");
+        services.AddHostedService<RoutingMaintenanceWorker>();
         services.AddHttpClient<TelegramDelivery>(c => c.Timeout = TimeSpan.FromSeconds(10)).RemoveAllLoggers();
         services.AddHostedService<NotificationWorker>();
         services.AddHostedService<AccountDeletionWorker>();

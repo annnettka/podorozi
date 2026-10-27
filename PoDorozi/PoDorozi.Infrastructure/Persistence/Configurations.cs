@@ -12,6 +12,7 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
         b.Property(x => x.DisplayName).HasMaxLength(200).IsRequired();
         b.Property(x => x.Username).HasMaxLength(64);
         b.Property(x => x.PhotoUrl).HasMaxLength(2048);
+        b.Property(x => x.PreferredNavigation).HasMaxLength(16).HasDefaultValue("GoogleMaps");
         b.Property(x => x.PreferredDistrict).HasConversion<string>().HasMaxLength(24);
     }
 }
@@ -93,6 +94,7 @@ public sealed class TripConfiguration : IEntityTypeConfiguration<Trip>
         b.HasOne(x => x.FromLocation).WithMany().HasForeignKey(x => x.FromLocationId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne(x => x.ToLocation).WithMany().HasForeignKey(x => x.ToLocationId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne(x => x.Vehicle).WithMany().HasForeignKey(x => x.VehicleId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(x => x.RoutePlan).WithOne().HasForeignKey<Trip>(x => x.RoutePlanId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(x => new { x.Status, x.DepartureAt });
         b.HasIndex(x => new { x.FromLocationId, x.ToLocationId, x.DepartureAt });
         b.HasIndex(x => new { x.DriverId, x.DepartureAt });

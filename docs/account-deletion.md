@@ -81,3 +81,7 @@ The operator must publish its controller identity and a working privacy contact,
 - Backend and frontend builds passed. EF reports no pending model changes.
 - Additive migration `20261027183038_AccountDeletionLifecycle` was applied to the configured Development database. Existing application rows were not reset or deleted; legacy requests remain AwaitingConfirmation. Actual erasure tests used disposable databases only. The temporary test PostgreSQL cluster was stopped afterward.
 - Restart the old backend process to load the new endpoints and worker. Verify the workflow in a real Telegram client with a dedicated test account; automated DOM tests do not replace native Telegram UI testing. Configure the administrator allowlist, controller/privacy contact and external backup/log policy before public rollout.
+
+## Road/location data added by the next iteration
+
+The erasure transaction also deletes owned route plans (including private drafts, geometry, labels, waypoints and spatial segments), the driver's latest fix and precise agreed pickup/drop-off coordinates. An InProgress trip adds a bounded protection window of 12 hours from start; after the cancellation grace, remaining abandoned active plans can be cancelled during erasure rather than postponed indefinitely. See [road mobility retention](road-mobility.md) for short-lived GPS, precise-stop cleanup and terminal route-geometry expiry. These additions do not retain raw GPS traces or weaken shared-history integrity.

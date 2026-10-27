@@ -11,9 +11,12 @@ public sealed partial class AccountRequests
         // trips: their conversations may still receive a message during processing.
         var trips = await db.Trips.FromSqlInterpolated($"SELECT * FROM \"Trips\" t WHERE t.\"DriverId\" = {user} OR EXISTS (SELECT 1 FROM \"Bookings\" b WHERE b.\"TripId\" = t.\"Id\" AND b.\"PassengerId\" = {user}) OR EXISTS (SELECT 1 FROM \"Conversations\" c WHERE c.\"TripId\" = t.\"Id\" AND c.\"PassengerId\" = {user}) ORDER BY t.\"Id\" FOR UPDATE").AsNoTracking().ToListAsync(ct);
         var ownTrips = trips.Where(t => t.DriverId == user).Select(t => t.Id).ToArray();
+        await db.TripPositions.Where(p=>ownTrips.Contains(p.TripId)).ExecuteDeleteAsync(ct);
+        await db.Trips.Where(t=>ownTrips.Contains(t.Id)).ExecuteUpdateAsync(s=>s.SetProperty(t=>t.RoutePlanId,(Guid?)null).SetProperty(t=>t.LocationSharingEnabled,false),ct);
+        await db.RoutePlans.Where(p=>p.OwnerId==user).ExecuteDeleteAsync(ct);
         var ownRequests = await db.RideRequests.Where(r => r.PassengerId == user).Select(r => r.Id).ToArrayAsync(ct);
         var conversations = await db.Conversations.Where(c => c.PassengerId == user || ownTrips.Contains(c.TripId)).Select(c => c.Id).ToArrayAsync(ct);
-        var futureBookings = await db.Bookings.Where(b => (b.PassengerId == user || ownTrips.Contains(b.TripId)) && b.Trip.Status == TripStatus.Published && b.Trip.DepartureAt > now && (b.Status == BookingStatus.Pending || b.Status == BookingStatus.Confirmed))
+        var futureBookings = await db.Bookings.Where(b => (b.PassengerId == user || ownTrips.Contains(b.TripId)) && (b.Trip.Status==TripStatus.InProgress || (b.Trip.Status == TripStatus.Published && b.Trip.DepartureAt > now)) && (b.Status == BookingStatus.Pending || b.Status == BookingStatus.Confirmed))
             .Select(b => new { b.Id, b.PassengerId, b.Trip.DriverId }).ToListAsync(ct);
         foreach (var b in futureBookings)
             MobilityRules.Notify(db, b.PassengerId == user ? b.DriverId : b.PassengerId, "Бронювання скасовано. Учасник більше не може взяти участь у поїздці.", $"booking_{b.Id}", now);
@@ -25,13 +28,15 @@ public sealed partial class AccountRequests
         var bookingIds = futureBookings.Select(b => b.Id).ToArray(); var offerIds = offers.Select(o => o.Id).ToArray();
         await db.Bookings.Where(b => bookingIds.Contains(b.Id)).ExecuteUpdateAsync(s => s.SetProperty(b => b.Status, BookingStatus.Cancelled).SetProperty(b => b.UpdatedAt, now), ct);
         await db.TripOffers.Where(o => offerIds.Contains(o.Id)).ExecuteUpdateAsync(s => s.SetProperty(o => o.Status, OfferStatus.Cancelled).SetProperty(o => o.UpdatedAt, now), ct);
-        await db.Trips.Where(t => ownTrips.Contains(t.Id) && t.Status == TripStatus.Published && t.DepartureAt > now).ExecuteUpdateAsync(s => s.SetProperty(t => t.Status, TripStatus.Cancelled), ct);
+        await db.Trips.Where(t => ownTrips.Contains(t.Id) && (t.Status==TripStatus.InProgress || (t.Status == TripStatus.Published && t.DepartureAt > now))).ExecuteUpdateAsync(s => s.SetProperty(t => t.Status, TripStatus.Cancelled), ct);
         await db.RideRequests.Where(r => ownRequests.Contains(r.Id) && r.Status == RideRequestStatus.Open).ExecuteUpdateAsync(s => s.SetProperty(r => r.Status, RideRequestStatus.Cancelled), ct);
 
         // Free text can name either participant. Erase the private thread contents,
         // preserving its structural link for the other participant's history.
         await db.Messages.Where(m => m.SenderId == user || conversations.Contains(m.ConversationId)).ExecuteDeleteAsync(ct);
-        await db.Bookings.Where(b => b.PassengerId == user || ownTrips.Contains(b.TripId)).ExecuteUpdateAsync(s => s.SetProperty(b => b.Message, (string?)null), ct);
+        await db.Bookings.Where(b => b.PassengerId == user || ownTrips.Contains(b.TripId)).ExecuteUpdateAsync(s => s.SetProperty(b => b.Message, (string?)null)
+            .SetProperty(b=>b.PickupLatitude,(double?)null).SetProperty(b=>b.PickupLongitude,(double?)null).SetProperty(b=>b.DropoffLatitude,(double?)null).SetProperty(b=>b.DropoffLongitude,(double?)null)
+            .SetProperty(b=>b.PickupProgressMeters,(double?)null).SetProperty(b=>b.DropoffProgressMeters,(double?)null).SetProperty(b=>b.DetourSeconds,(double?)null).SetProperty(b=>b.ApproachAlerts,false), ct);
         await db.TripOffers.Where(o => ownTrips.Contains(o.TripId) || ownRequests.Contains(o.RideRequestId)).ExecuteUpdateAsync(s => s.SetProperty(o => o.Message, (string?)null), ct);
         await db.Trips.Where(t => ownTrips.Contains(t.Id)).ExecuteUpdateAsync(s => s.SetProperty(t => t.VehicleId, (Guid?)null).SetProperty(t => t.Notes, (string?)null)
             .SetProperty(t => t.FromLatitude, (double?)null).SetProperty(t => t.FromLongitude, (double?)null).SetProperty(t => t.ToLatitude, (double?)null).SetProperty(t => t.ToLongitude, (double?)null), ct);

@@ -1,5 +1,7 @@
 import type { AccountDeletion, ConversationDetails, InboxItem, InboxSummary, Journey, Booking, Offer, Conversation, Message, Notification, OwnedVehicle, VehicleInput, PreferencesInput, PublicProfile, CreateTrip, CreateRideRequest, RideRequest, Location, Page, Profile, Trip, TripFilters } from '../shared/types';
 
+import type { ActiveTrip, JoinInput, RoadPlan, RouteMatchInput, RouteMatches, RoutingCapabilities, Waypoint } from '../shared/roadTypes';
+import type { GeoPoint } from '../shared/types';
 export class ApiError extends Error {
   constructor(public status: number, message: string, public errors?: Record<string, string[]>, public code?: string) { super(message); }
 }
@@ -24,6 +26,17 @@ function query(filters: TripFilters) {
   return params.toString();
 }
 export const api = {
+  routingCapabilities: () => request<RoutingCapabilities>('/routing/capabilities'),
+  calculateRoadRoute: (waypoints: Waypoint[], maxDetourMinutes: number) => request<RoadPlan[]>('/routing/plans', { method: 'POST', body: JSON.stringify({ waypoints, maxDetourMinutes }) }),
+  tripRoute: (id: string) => request<RoadPlan | null>(`/trips/${encodeURIComponent(id)}/route`),
+  replaceTripRoute: (id: string, routePlanId: string, allowJoiningInProgress: boolean) => request<void>(`/trips/${encodeURIComponent(id)}/route`, { method: 'PUT', body: JSON.stringify({ routePlanId, allowJoiningInProgress }) }),
+  matchRoutes: (input: RouteMatchInput) => request<RouteMatches>('/route-matches', { method: 'POST', body: JSON.stringify(input) }),
+  activeTrip: (id: string) => request<ActiveTrip>(`/trips/${encodeURIComponent(id)}/active`),
+  tripState: (id: string, action: 'start' | 'complete' | 'cancel') => request<void>(`/trips/${encodeURIComponent(id)}/state/${action}`, { method: 'POST' }),
+  shareTripLocation: (id: string, enabled: boolean) => request<void>(`/trips/${encodeURIComponent(id)}/location-sharing`, { method: 'PUT', keepalive: !enabled, body: JSON.stringify({ enabled, confirmed: enabled }) }),
+  updateTripPosition: (id: string, point: GeoPoint, accuracyMeters: number, recordedAt: string) => request<void>(`/trips/${encodeURIComponent(id)}/position`, { method: 'PUT', body: JSON.stringify({ point, accuracyMeters, recordedAt }) }),
+  joinTrip: (id: string, input: JoinInput, active = true) => request<import('../shared/types').Booking>(`/trips/${encodeURIComponent(id)}/${active ? 'join' : 'route-bookings'}`, { method: 'POST', body: JSON.stringify(input) }),
+  pickupAction: (id: string, booking: string, action: 'picked-up' | 'dropped-off') => request<void>(`/trips/${encodeURIComponent(id)}/pickups/${encodeURIComponent(booking)}/${action}`, { method: 'POST' }),
   deletionRequest: () => request<AccountDeletion | null>('/users/me/deletion-request'),
   deletionImpact: () => request<import('../shared/types').DeletionImpact>('/users/me/deletion-impact'),
   requestDeletion: (reason: string) => request<AccountDeletion>('/users/me/deletion-request', { method: 'POST', body: JSON.stringify({ reason: reason.trim() || null, confirmed: true, policyVersion: '2026-10-27' }) }),

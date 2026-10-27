@@ -2,7 +2,7 @@
 
 Спільні поїздки Львовом і поруч. React + TypeScript + Vite, ASP.NET Core **.NET 10**, EF Core 10 / Npgsql, PostgreSQL. The existing solution and all four original project names are preserved; the test project is added to that solution.
 
-Latest iteration: [Functional account deletion: policy, administrator setup and retention](docs/account-deletion.md). Confirmed, cancellable requests are processed transactionally by a worker or an authorized administrator. Previous iteration: [focused UX simplification](docs/ux-simplification.md); earlier [navigation and Inbox](docs/navigation-inbox.md).
+Latest iteration: [road routes, active trips and foreground location](docs/road-mobility.md), with [resource-limited OSRM setup and verification status](docs/osrm-operations.md). Real container/graph acceptance is still pending. Previous iteration: [functional account deletion](docs/account-deletion.md). Confirmed, cancellable requests are processed transactionally by a worker or an authorized administrator. Previous iteration: [focused UX simplification](docs/ux-simplification.md); earlier [navigation and Inbox](docs/navigation-inbox.md).
 
 ## Implemented
 

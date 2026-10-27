@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
+using NpgsqlTypes;
 using PoDorozi.Infrastructure.Persistence;
 
 #nullable disable
@@ -97,8 +98,23 @@ namespace PoDorozi.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("ApproachAlerts")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<double?>("DetourSeconds")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("DropoffLatitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("DropoffLongitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("DropoffProgressMeters")
+                        .HasColumnType("double precision");
 
                     b.Property<string>("Message")
                         .HasMaxLength(500)
@@ -106,6 +122,22 @@ namespace PoDorozi.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid>("PassengerId")
                         .HasColumnType("uuid");
+
+                    b.Property<double?>("PickupLatitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("PickupLongitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("PickupProgressMeters")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("PickupState")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("Waiting");
 
                     b.Property<int>("Seats")
                         .HasColumnType("integer");
@@ -453,6 +485,10 @@ namespace PoDorozi.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("DedupKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<DateTimeOffset?>("ReadAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -472,6 +508,9 @@ namespace PoDorozi.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("UserId", "CreatedAt");
+
+                    b.HasIndex("UserId", "DedupKey")
+                        .IsUnique();
 
                     b.ToTable("Notifications");
                 });
@@ -580,11 +619,120 @@ namespace PoDorozi.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("PoDorozi.Domain.RoutePlan", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<double>("DistanceMeters")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("DurationSeconds")
+                        .HasColumnType("double precision");
+
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("GeometryJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<int>("MaxDetourMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAt");
+
+                    b.HasIndex("OwnerId");
+
+                    b.ToTable("RoutePlans", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_RoutePlans_Estimates", "\"DistanceMeters\" > 0 AND \"DurationSeconds\" > 0 AND \"MaxDetourMinutes\" BETWEEN 0 AND 30");
+                        });
+                });
+
+            modelBuilder.Entity("PoDorozi.Domain.RouteSegment", b =>
+                {
+                    b.Property<Guid>("RoutePlanId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("integer");
+
+                    b.Property<NpgsqlBox>("Bounds")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("box")
+                        .HasComputedColumnSql("box(point(\"MinLongitude\", \"MinLatitude\"), point(\"MaxLongitude\", \"MaxLatitude\"))", true);
+
+                    b.Property<double>("MaxLatitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("MaxLongitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("MinLatitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("MinLongitude")
+                        .HasColumnType("double precision");
+
+                    b.HasKey("RoutePlanId", "Order");
+
+                    b.HasIndex("Bounds");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Bounds"), "gist");
+
+                    b.ToTable("RouteSegments");
+                });
+
+            modelBuilder.Entity("PoDorozi.Domain.RouteWaypoint", b =>
+                {
+                    b.Property<Guid>("RoutePlanId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<double>("Latitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("LegSeconds")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("Longitude")
+                        .HasColumnType("double precision");
+
+                    b.HasKey("RoutePlanId", "Order");
+
+                    b.ToTable("RouteWaypoint");
+                });
+
             modelBuilder.Entity("PoDorozi.Domain.Trip", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("AllowJoiningInProgress")
+                        .HasColumnType("boolean");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -595,6 +743,9 @@ namespace PoDorozi.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("DriverId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<double?>("FromLatitude")
                         .HasColumnType("double precision");
 
@@ -604,6 +755,9 @@ namespace PoDorozi.Infrastructure.Persistence.Migrations
                     b.Property<double?>("FromLongitude")
                         .HasColumnType("double precision");
 
+                    b.Property<bool>("LocationSharingEnabled")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Notes")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
@@ -612,8 +766,14 @@ namespace PoDorozi.Infrastructure.Persistence.Migrations
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
 
+                    b.Property<Guid?>("RoutePlanId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("Seats")
                         .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -633,6 +793,9 @@ namespace PoDorozi.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("RoutePlanId")
+                        .IsUnique();
 
                     b.HasIndex("ToLocationId");
 
@@ -696,6 +859,39 @@ namespace PoDorozi.Infrastructure.Persistence.Migrations
                     b.ToTable("TripOffers");
                 });
 
+            modelBuilder.Entity("PoDorozi.Domain.TripPosition", b =>
+                {
+                    b.Property<Guid>("TripId")
+                        .HasColumnType("uuid");
+
+                    b.Property<double>("AccuracyMeters")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("Latitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("Longitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<bool>("OnRoute")
+                        .HasColumnType("boolean");
+
+                    b.Property<double>("ProgressMeters")
+                        .HasColumnType("double precision");
+
+                    b.Property<DateTimeOffset>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("TripId");
+
+                    b.HasIndex("ReceivedAt");
+
+                    b.ToTable("TripPositions");
+                });
+
             modelBuilder.Entity("PoDorozi.Domain.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -729,6 +925,13 @@ namespace PoDorozi.Infrastructure.Persistence.Migrations
                     b.Property<string>("PreferredDistrict")
                         .HasMaxLength(24)
                         .HasColumnType("character varying(24)");
+
+                    b.Property<string>("PreferredNavigation")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("GoogleMaps");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -975,6 +1178,33 @@ namespace PoDorozi.Infrastructure.Persistence.Migrations
                     b.Navigation("ToLocation");
                 });
 
+            modelBuilder.Entity("PoDorozi.Domain.RoutePlan", b =>
+                {
+                    b.HasOne("PoDorozi.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PoDorozi.Domain.RouteSegment", b =>
+                {
+                    b.HasOne("PoDorozi.Domain.RoutePlan", null)
+                        .WithMany("Segments")
+                        .HasForeignKey("RoutePlanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PoDorozi.Domain.RouteWaypoint", b =>
+                {
+                    b.HasOne("PoDorozi.Domain.RoutePlan", null)
+                        .WithMany("Waypoints")
+                        .HasForeignKey("RoutePlanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("PoDorozi.Domain.Trip", b =>
                 {
                     b.HasOne("PoDorozi.Domain.User", "Driver")
@@ -988,6 +1218,11 @@ namespace PoDorozi.Infrastructure.Persistence.Migrations
                         .HasForeignKey("FromLocationId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("PoDorozi.Domain.RoutePlan", "RoutePlan")
+                        .WithOne()
+                        .HasForeignKey("PoDorozi.Domain.Trip", "RoutePlanId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("PoDorozi.Domain.Location", "ToLocation")
                         .WithMany()
@@ -1003,6 +1238,8 @@ namespace PoDorozi.Infrastructure.Persistence.Migrations
                     b.Navigation("Driver");
 
                     b.Navigation("FromLocation");
+
+                    b.Navigation("RoutePlan");
 
                     b.Navigation("ToLocation");
 
@@ -1031,6 +1268,15 @@ namespace PoDorozi.Infrastructure.Persistence.Migrations
                     b.Navigation("RideRequest");
 
                     b.Navigation("Trip");
+                });
+
+            modelBuilder.Entity("PoDorozi.Domain.TripPosition", b =>
+                {
+                    b.HasOne("PoDorozi.Domain.Trip", null)
+                        .WithOne()
+                        .HasForeignKey("PoDorozi.Domain.TripPosition", "TripId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("PoDorozi.Domain.UserBlock", b =>
@@ -1066,6 +1312,13 @@ namespace PoDorozi.Infrastructure.Persistence.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("PoDorozi.Domain.RoutePlan", b =>
+                {
+                    b.Navigation("Segments");
+
+                    b.Navigation("Waypoints");
                 });
 #pragma warning restore 612, 618
         }
