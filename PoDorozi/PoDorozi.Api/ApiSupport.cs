@@ -29,23 +29,25 @@ public static class CurrentUser
 }
 public static class SessionCookie
 {
-    public static string Name(IHostEnvironment env) => env.IsDevelopment() ? "podorozi_session" : "__Host-podorozi_session";
-    public static CookieOptions Options(IHostEnvironment env)
+    public static string Name(IHostEnvironment env, bool isHttps = false) =>
+        env.IsDevelopment() && !isHttps ? "podorozi_session" : "__Host-podorozi_session";
+    public static CookieOptions Options(IHostEnvironment env, bool isHttps = false)
     {
+        var secure = !env.IsDevelopment() || isHttps;
         var options = new CookieOptions
         {
-            HttpOnly = true, Secure = !env.IsDevelopment(),
-            SameSite = env.IsDevelopment() ? SameSiteMode.Lax : SameSiteMode.None,
+            HttpOnly = true, Secure = secure,
+            SameSite = secure ? SameSiteMode.None : SameSiteMode.Lax,
             Path = "/", IsEssential = true
         };
         // Secure partitioned cookies also work inside Telegram Web's embedded Mini App.
-        if (!env.IsDevelopment()) options.Extensions.Add("Partitioned");
+        if (secure) options.Extensions.Add("Partitioned");
         return options;
     }
     public static void Write(HttpContext ctx, IHostEnvironment env, SessionTicket ticket)
     {
-        var options = Options(env); options.Expires = ticket.ExpiresAt;
-        ctx.Response.Cookies.Append(Name(env), ticket.Token, options);
+        var options = Options(env, ctx.Request.IsHttps); options.Expires = ticket.ExpiresAt;
+        ctx.Response.Cookies.Append(Name(env, ctx.Request.IsHttps), ticket.Token, options);
     }
 }
 public sealed class SessionAuthenticationHandler(IOptionsMonitor<AuthenticationSchemeOptions> options,
@@ -54,7 +56,7 @@ public sealed class SessionAuthenticationHandler(IOptionsMonitor<AuthenticationS
 {
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
-        if (!Request.Cookies.TryGetValue(SessionCookie.Name(env), out var token)) return AuthenticateResult.NoResult();
+        if (!Request.Cookies.TryGetValue(SessionCookie.Name(env, Request.IsHttps), out var token)) return AuthenticateResult.NoResult();
         var userId = await sessions.Authenticate(token, Context.RequestAborted);
         if (userId is null) return AuthenticateResult.Fail("Сесія завершилася.");
         var principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, userId.Value.ToString())], Scheme.Name));

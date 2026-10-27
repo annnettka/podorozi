@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Design;
 using PoDorozi.Domain;
 
 namespace PoDorozi.Infrastructure.Persistence;
@@ -24,15 +23,4 @@ public sealed class AppSession
     public DateTimeOffset ExpiresAt { get; set; }
     public DateTimeOffset AbsoluteExpiresAt { get; set; }
     public DateTimeOffset? RevokedAt { get; set; }
-}
-
-public sealed class DesignTimeDbContextFactory : IDesignTimeDbContextFactory<AppDbContext>
-{
-    public AppDbContext CreateDbContext(string[] args)
-    {
-        // No connection is opened to generate migrations. For updates pass --connection or set this variable.
-        var connection = Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection")
-            ?? "Host=localhost;Database=podorozi_dev;Username=podorozi";
-        return new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connection).Options);
-    }
 }

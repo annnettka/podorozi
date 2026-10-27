@@ -72,7 +72,7 @@ $botTokenForSetup = Read-Host 'BotFather token' -MaskInput
 Remove-Variable botTokenForSetup
 ```
 
-Alternatively set `$env:Telegram__BotToken = Read-Host 'BotFather token' -MaskInput` before starting the API. No token is supplied with this repository. Never put it in a `VITE_` variable. User Secrets load automatically in Development. The EF design-time factory reads **the environment connection string**, so keep that variable set when running migration commands even if the API uses User Secrets. Production uses environment configuration or an external secret store.
+Alternatively set `$env:Telegram__BotToken = Read-Host 'BotFather token' -MaskInput` before starting the API. No token is supplied with this repository. Never put it in a `VITE_` variable. User Secrets load automatically in Development. The API's EF design-time factory now uses the same appsettings, Development User Secrets and environment overrides as the API; set `$env:ASPNETCORE_ENVIRONMENT = 'Development'` before EF commands. Production uses environment configuration or an external secret store.
 
 ## Start the API and frontend
 
@@ -80,6 +80,7 @@ Terminal 1, with the connection string environment variable or User Secrets conf
 
 ```powershell
 Set-Location E:\Sites\podorozi\podorozi
+$env:ASPNETCORE_ENVIRONMENT = 'Development'
 dotnet run --project .\PoDorozi\PoDorozi.Api --launch-profile http
 ```
 
@@ -87,18 +88,19 @@ Terminal 2:
 
 ```powershell
 Set-Location E:\Sites\podorozi\podorozi\frontend
-Copy-Item .env.example .env.local
+if (-not (Test-Path .env.local)) { Copy-Item .env.example .env.local }
 # Set your real t.me bot/app link in .env.local when available.
+$env:API_PROXY_TARGET = 'http://localhost:5000'
 npm run dev
 ```
 
-Open [the app](http://127.0.0.1:5173), [Swagger UI](http://localhost:5106/swagger) or [OpenAPI JSON](http://localhost:5106/openapi/v1.json). Vite forwards `/api` to port 5106, so browser requests and cookies remain on one origin. Empty search results are expected until someone publishes a real trip. Stop the API before rebuilding its loaded DLLs on Windows.
+Open [the app](http://127.0.0.1:5173), [Swagger UI](http://localhost:5000/swagger) or [OpenAPI JSON](http://localhost:5000/openapi/v1.json). Vite forwards `/api` to port 5000, so browser requests and cookies remain on one origin. Empty search results are expected until someone publishes a real trip. Stop the API before rebuilding its loaded DLLs on Windows.
 
 `VITE_DEV_PREVIEW=1` adds a guest greeting and a development label only. It creates no identity or session, supplies no fake trips, and cannot authorize API calls.
 
 ## HTTPS and Telegram
 
-For local desktop HTTPS, run `dotnet dev-certs https --trust`, then `dotnet run --project .\PoDorozi\PoDorozi.Api --launch-profile https`. The Vite proxy may continue to use the loopback HTTP listener on 5106.
+For local desktop HTTPS, run `dotnet dev-certs https --trust`, then `dotnet run --project .\PoDorozi\PoDorozi.Api --launch-profile https`. The Vite proxy may continue to use the loopback HTTP listener on 5000.
 
 For testing on a phone, expose the **frontend and proxied API through one HTTPS origin**. A free [Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) works without an account or a paid service. Install `cloudflared` from its official distribution, then in a third terminal:
 
@@ -106,27 +108,15 @@ For testing on a phone, expose the **frontend and proxied API through one HTTPS 
 cloudflared tunnel --url http://127.0.0.1:5173
 ```
 
-Copy the generated hostname (for example `your-name.trycloudflare.com`). Restart Vite with the exact hostname allowed:
+Copy the generated **HTTPS** URL. Development Vite permits the scoped `.trycloudflare.com` hostname suffix while keeping host checking enabled. It preserves the public Host and normalizes Cloudflare's HTTPS scheme for the trusted loopback proxy. The backend therefore checks the actual same origin and issues Secure, HttpOnly, SameSite=None, Partitioned cookies with a `__Host-` name, including in Development. No per-tunnel host/origin restart or wildcard CORS is needed. Unrelated hosts and cross-origin unsafe requests are still rejected.
 
-```powershell
-# Frontend terminal:
-$env:DEV_TUNNEL_HOST = 'your-name.trycloudflare.com'
-npm run dev
-```
-
-Restart the API with the same external origin allowed by the CSRF origin check:
-
-```powershell
-# API terminal, also retain your database/token configuration:
-$env:Security__AllowedOrigins__0 = 'https://your-name.trycloudflare.com'
-dotnet run --project .\PoDorozi\PoDorozi.Api --launch-profile http
-```
+See [the complete Windows Telegram testing guide](docs/telegram-testing-windows.md) for exact commands, BotFather setup, expected responses and troubleshooting.
 
 The tunnel is a temporary development endpoint and changes when restarted. It exposes your local app; stop it when finished. No tunnel is created automatically by the application.
 
 In [BotFather](https://t.me/BotFather), select your bot with `/mybots`, configure its **Main Mini App** or **Bot Settings → Menu Button**, and set that HTTPS URL. Optionally register a named Mini App with `/newapp` for a `t.me/bot/app` link. Set `VITE_TELEGRAM_APP_URL` to your real link. Open it from Telegram so the official SDK supplies `initData`; opening the HTTPS URL in an ordinary browser remains a guest session. Details: [Telegram Mini Apps](https://core.telegram.org/bots/webapps#validating-data-received-via-the-mini-app).
 
-Production: serve built `frontend/dist` with SPA fallback and proxy `/api` to Kestrel on the **same HTTPS origin**. Set `ASPNETCORE_ENVIRONMENT=Production`, `Security__AllowedOrigins__0` to that origin, and `ReverseProxy__KnownProxies__0` to the actual proxy IP if TLS terminates there. Do not trust arbitrary forwarded headers. Swagger is development-only. Production cookies use Secure, HttpOnly, `__Host-`, SameSite=None and Partitioned for Telegram Web embedding; browser support for embedded cookies varies, so verify your target Telegram clients. Native Telegram WebViews and ordinary first-party browser sessions are supported. Development uses a loopback-friendly Lax cookie; use a Production HTTPS setup to test Telegram Web iframe cookies.
+Production: serve built `frontend/dist` with SPA fallback and proxy `/api` to Kestrel on the **same HTTPS origin**. Set `ASPNETCORE_ENVIRONMENT=Production`, `Security__AllowedOrigins__0` to that origin, and `ReverseProxy__KnownProxies__0` to the actual proxy IP if TLS terminates there. Do not trust arbitrary forwarded headers. Swagger is development-only. HTTPS cookies use Secure, HttpOnly, `__Host-`, SameSite=None and Partitioned for Telegram Web embedding; browser support for embedded cookies varies, so verify your target Telegram clients. Local Development over plain HTTP retains its separate non-Secure Lax cookie.
 
 ## Tests and builds
 
@@ -152,11 +142,11 @@ Tests cover valid/tampered/expired/malformed Telegram data, unauthorized writes,
 ## API smoke tests
 
 ```powershell
-Invoke-RestMethod http://localhost:5106/health/live
-Invoke-RestMethod http://localhost:5106/api/v1/locations
-Invoke-RestMethod 'http://localhost:5106/api/v1/trips?page=1&pageSize=12&minSeats=1'
+Invoke-RestMethod http://localhost:5000/health/live
+Invoke-RestMethod http://localhost:5000/api/v1/locations
+Invoke-RestMethod 'http://localhost:5000/api/v1/trips?page=1&pageSize=12&minSeats=1'
 # Without a session: 401. Without X-PoDorozi: 1 on an unsafe request: 403.
-Invoke-WebRequest http://localhost:5106/api/v1/users/me -SkipHttpErrorCheck
+Invoke-WebRequest http://localhost:5000/api/v1/users/me -SkipHttpErrorCheck
 ```
 
 For an authenticated manual test, open the actual Mini App in Telegram, publish a trip, verify the detail page and My Trips, then reopen public search to see it. The browser sends validated login data and a required custom header; it never submits a driver ID. API examples are also in `PoDorozi/PoDorozi.Api/PoDorozi.Api.http`. Do not paste production `initData` into issue reports.

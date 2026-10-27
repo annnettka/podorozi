@@ -26,6 +26,13 @@ builder.Services.AddRateLimiter(o =>
 builder.Services.Configure<ForwardedHeadersOptions>(o =>
 {
     o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    o.ForwardLimit = 1;
+    if (builder.Environment.IsDevelopment())
+    {
+        // cloudflared -> loopback Vite -> loopback Kestrel. Never trust all proxies.
+        if (!o.KnownProxies.Contains(IPAddress.Loopback)) o.KnownProxies.Add(IPAddress.Loopback);
+        if (!o.KnownProxies.Contains(IPAddress.IPv6Loopback)) o.KnownProxies.Add(IPAddress.IPv6Loopback);
+    }
     foreach (var value in builder.Configuration.GetSection("ReverseProxy:KnownProxies").Get<string[]>() ?? [])
         o.KnownProxies.Add(IPAddress.Parse(value));
 });
@@ -72,14 +79,14 @@ api.MapPost("/auth/telegram", async (TelegramAuthRequest input, IIdentityService
 {
     if (string.IsNullOrWhiteSpace(input.InitData) || input.InitData.Length > 16384) throw new IdentityRejectedException();
     var profile = await identity.SignIn(input.InitData, ct);
-    if (ctx.Request.Cookies[SessionCookie.Name(app.Environment)] is { } previous) await sessions.Revoke(previous, ct);
+    if (ctx.Request.Cookies[SessionCookie.Name(app.Environment, ctx.Request.IsHttps)] is { } previous) await sessions.Revoke(previous, ct);
     var ticket = await sessions.Create(profile.Id, ct);
     SessionCookie.Write(ctx, app.Environment, ticket);
     return Results.Ok(profile);
 }).RequireRateLimiting("auth");
 api.MapPost("/auth/refresh", async (ISessionService sessions, HttpContext ctx, CancellationToken ct) =>
 {
-    var token = ctx.Request.Cookies[SessionCookie.Name(app.Environment)];
+    var token = ctx.Request.Cookies[SessionCookie.Name(app.Environment, ctx.Request.IsHttps)];
     var ticket = token is null ? null : await sessions.Refresh(token, ct);
     if (ticket is null) return Results.Unauthorized();
     SessionCookie.Write(ctx, app.Environment, ticket);
@@ -87,8 +94,8 @@ api.MapPost("/auth/refresh", async (ISessionService sessions, HttpContext ctx, C
 }).RequireAuthorization();
 api.MapPost("/auth/logout", async (ISessionService sessions, HttpContext ctx, CancellationToken ct) =>
 {
-    if (ctx.Request.Cookies[SessionCookie.Name(app.Environment)] is { } token) await sessions.Revoke(token, ct);
-    ctx.Response.Cookies.Delete(SessionCookie.Name(app.Environment), SessionCookie.Options(app.Environment));
+    if (ctx.Request.Cookies[SessionCookie.Name(app.Environment, ctx.Request.IsHttps)] is { } token) await sessions.Revoke(token, ct);
+    ctx.Response.Cookies.Delete(SessionCookie.Name(app.Environment, ctx.Request.IsHttps), SessionCookie.Options(app.Environment, ctx.Request.IsHttps));
     return Results.NoContent();
 });
 api.MapGet("/users/me", async (IIdentityService identity, ClaimsPrincipal user, CancellationToken ct) =>

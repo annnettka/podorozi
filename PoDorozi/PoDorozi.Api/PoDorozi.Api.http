@@ -1,4 +1,4 @@
-@PoDorozi.Api_HostAddress = http://localhost:5106
+@PoDorozi.Api_HostAddress = http://localhost:5000
 
 GET {{PoDorozi.Api_HostAddress}}/api/v1/locations
 Accept: application/json
