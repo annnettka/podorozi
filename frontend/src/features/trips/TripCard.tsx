@@ -10,6 +10,6 @@ export function RouteTimeline({ trip }: { trip: Trip }) {
 export function TripCard({ trip }: { trip: Trip }) {
   return <Link to={`/trips/${trip.id}`} className="trip-card"><div className="trip-card-top"><span className="trip-departure"><strong>{tripTime(trip.departureAt)}</strong><span>{tripDate(trip.departureAt)}</span></span><span className={`price-tag ${trip.pricePerSeat === 0 ? 'free' : ''}`}>{trip.pricePerSeat === 0 ? 'Безкоштовно' : <>{price(trip.pricePerSeat)} <small>грн / місце</small></>}</span></div>
     <RouteTimeline trip={trip} /><div className="trip-card-bottom"><div className="driver-preview"><Avatar name={trip.driver.displayName} src={trip.driver.photoUrl} /><div><strong>{trip.driver.displayName}</strong><span>{trip.vehicle ? `${trip.vehicle.make} ${trip.vehicle.model}` : 'Водій поїздки'}</span></div></div><span className="seat-count"><Armchair size={16} />{trip.seats} <span className="sr-only">вільних місць</span></span><ArrowUpRight className="card-arrow" size={20} /></div>
-    {trip.status !== 'Published' && <span className="trip-status"><CarFront size={14} />{trip.status === 'Cancelled' ? 'Скасована' : 'Завершена'}</span>}
+    <span className="card-booking-cta">Деталі й запит місць →</span>{trip.status !== 'Published' && <span className="trip-status"><CarFront size={14} />{trip.status === 'Cancelled' ? 'Скасована' : 'Завершена'}</span>}
   </Link>;
 }

@@ -7,7 +7,7 @@ import type { Profile } from '../../shared/types';
 import { createAuthBootstrap } from './bootstrap';
 
 type AuthStatus = 'loading' | 'authenticated' | 'guest' | 'error' | 'expired';
-interface Auth { user: Profile | null; loading: boolean; error: string | null; status: AuthStatus; errorCode?: string; login(): Promise<void>; logout(): Promise<void> }
+interface Auth { user: Profile | null; loading: boolean; error: string | null; status: AuthStatus; errorCode?: string; login(): Promise<void>; logout(): Promise<void>; updateProfile(profile: Profile): void }
 const Context = createContext<Auth | null>(null);
 const bootstrap = createAuthBootstrap(api, platform);
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -40,6 +40,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', visible); };
   }, [user, cache]);
   const logout = async () => { await api.logout(); setUser(null); setStatus('guest'); setError(null); cache.clear(); };
-  return <Context.Provider value={{ user, loading, error, status, errorCode, login, logout }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ user, loading, error, status, errorCode, login, logout, updateProfile: setUser }}>{children}</Context.Provider>;
 }
 export function useAuth() { const context = useContext(Context); if (!context) throw new Error('AuthProvider missing'); return context; }

@@ -100,7 +100,7 @@ public sealed class RideRequestApiTests(PostgresFixture fixture)
             await db.Database.MigrateAsync();
             Assert.Equal("Збережений профіль", (await db.Users.SingleAsync(x => x.Id == userId)).DisplayName);
             var trip = await db.Trips.SingleAsync(x => x.Id == tripId); Assert.Equal("Не змінювати", trip.Notes); Assert.Equal(42.5m, trip.PricePerSeat);
-            Assert.Equal(17, await db.Locations.CountAsync(x => x.Latitude != null && x.Longitude != null)); Assert.Empty(await db.RideRequests.ToListAsync());
+            Assert.Equal(18, await db.Locations.CountAsync(x => x.Latitude != null && x.Longitude != null)); Assert.Empty(await db.RideRequests.ToListAsync());
         }
         finally
         {

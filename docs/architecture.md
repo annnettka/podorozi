@@ -1,6 +1,6 @@
 # Sprint 1 architecture
 
-The current additive request/map iteration is documented in [product-iteration.md](product-iteration.md). It adds a separate passenger search entity and member-only request API; booking remains deferred.
+The current implementation is documented in [Sprint 3](sprint-3.md): districts, vehicles, bookings, offers and communication. The preceding request/map iteration is retained in [product-iteration.md](product-iteration.md) as historical context.
 
 ## Dependency direction
 
@@ -40,7 +40,7 @@ HTTPS cookies are Secure and host-only (`__Host-`, path `/`, no domain), includi
 - `Trips`: restricted FKs to driver, endpoints and optional vehicle; decimal precision; seats/price/route check constraints; indexes on status/departure, route/departure, driver/departure.
 - `Sessions`: unique token hash, user FK, expiry index, revocation metadata. Operational retention can periodically remove expired sessions after the desired audit period.
 
-Public listing returns only future Published trips, ordered by departure then UUID. End-to-end filters use location UUIDs, inclusive UTC departure start, exclusive UTC end, minimum seats and free-only. Page size is 1–50, default 12; page is bounded at 10,000. My Trips is always restricted to the session user and has active/past sections. Past includes elapsed or non-Published trips. No booking occurs in Sprint 1, so the advertised seat count is the driver's offered capacity; there are no fabricated reservations.
+Public listing returns only future Published trips, ordered by departure then UUID. End-to-end filters use location UUIDs, inclusive UTC departure start, exclusive UTC end, minimum seats and free-only. Page size is 1–50, default 12; page is bounded at 10,000. My Trips is always restricted to the session user and has active/past sections. Past includes elapsed or non-Published trips. Since Sprint 3 the returned available seat count is offered capacity minus confirmed bookings. Fully booked trips remain visible to their owner with includeFull=true; public search excludes them.
 
 ## Frontend
 
@@ -64,4 +64,9 @@ Date inputs always mean **Europe/Kyiv**, regardless of the device's timezone. Te
 | POST | `/api/v1/trips` | Current session, CSRF header |
 | GET | `/api/v1/users/me/trips` | Current session, filters/pagination |
 
-There is no booking API, vehicle-management API, identity verification service, payment system or GPS matching. Passenger search requests use `RideRequestService`/`IRideRequestRepository`, snapshots of route points, member-only details, and owner-only closure. See the current iteration document for endpoints and data changes.
+Sprint 3 adds booking and vehicle-management APIs. Document identity verification, payments and GPS matching remain outside this MVP. Passenger search requests use `RideRequestService`/`IRideRequestRepository`, snapshots of route points, member-only details, and owner-only closure. See the current iteration document for endpoints and data changes.
+
+
+## Sprint 3
+
+See [Sprint 3](sprint-3.md) for district classification, vehicle ownership, booking row-lock protocol, offers, participant-only conversations and persistent Telegram notification outbox. Booking confirmations and offer acceptance lock the same Trip row before checking confirmed seat sums. Notifications commit with business events; Telegram delivery runs independently. No new project or solution was introduced.

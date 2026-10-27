@@ -25,7 +25,7 @@ async function fillRoute(user: ReturnType<typeof userEvent.setup>) {
   fireEvent.change(screen.getByLabelText('Час виїзду'), { target: { value: '10:00' } });
   return tomorrow;
 }
-beforeEach(() => { vi.spyOn(api, 'locations').mockResolvedValue(locations); });
+beforeEach(() => { vi.spyOn(api, 'vehicles').mockResolvedValue([]); vi.spyOn(api, 'locations').mockResolvedValue(locations); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 describe('trip publication form', () => {
   it('blocks incomplete routes instead of submitting', async () => {
@@ -62,4 +62,11 @@ describe('trip publication form', () => {
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
     expect(create.mock.calls[0][0].pricePerSeat).toBe(75.5);
   });
+});
+
+it('includes the selected owned vehicle in trip publication', async () => {
+  vi.mocked(api.vehicles).mockResolvedValue([{ id: 'vehicle', make: 'Skoda', model: 'Fabia', color: 'Сірий', year: 2020, licensePlate: null, passengerSeats: 4, archived: false, createdAt: '', updatedAt: '' }]);
+  const create = vi.spyOn(api, 'createTrip').mockResolvedValue({ id: 'new' } as Trip); const user = setup(); await fillRoute(user);
+  await user.selectOptions(screen.getByLabelText('Автомобіль'), 'vehicle'); await user.click(screen.getByRole('button', { name: 'Опублікувати поїздку' }));
+  await waitFor(() => expect(create.mock.calls[0]?.[0]).toMatchObject({ vehicleId: 'vehicle' }));
 });

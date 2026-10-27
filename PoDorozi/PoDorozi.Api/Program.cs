@@ -22,6 +22,8 @@ builder.Services.AddRateLimiter(o =>
     o.RejectionStatusCode = 429;
     o.AddPolicy("auth", ctx => RateLimitPartition.GetFixedWindowLimiter(ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 15, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    o.AddPolicy("mobility", ctx => RateLimitPartition.GetFixedWindowLimiter(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
 });
 builder.Services.Configure<ForwardedHeadersOptions>(o =>
 {
@@ -68,8 +70,8 @@ app.Use(async (ctx, next) =>
     }
     await next(ctx);
 });
-app.UseRateLimiter();
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseAuthorization();
 if (app.Environment.IsDevelopment())
 {
@@ -128,6 +130,7 @@ api.MapGet("/ride-requests/{id:guid}", async (Guid id, IRideRequestRepository re
     await repo.Find(id, ct) is { } request ? Results.Ok(request) : Results.NotFound()).RequireAuthorization();
 api.MapPost("/ride-requests/{id:guid}/cancel", async (Guid id, IRideRequestRepository repo, ClaimsPrincipal user, CancellationToken ct) =>
     await repo.Cancel(id, CurrentUser.Id(user), ct) ? Results.NoContent() : Results.NotFound()).RequireAuthorization();
+api.MapMobility();
 app.Run();
 
 public partial class Program;

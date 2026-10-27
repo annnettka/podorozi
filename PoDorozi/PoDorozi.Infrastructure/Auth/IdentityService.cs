@@ -29,5 +29,5 @@ public sealed class IdentityService(AppDbContext db, IExternalIdentityValidator 
     public Task<ProfileDto?> Profile(Guid userId, CancellationToken ct) => db.Users.AsNoTracking().Where(x => x.Id == userId)
         .Select(x => new ProfileDto(x.Id, x.DisplayName, x.Username, x.PhotoUrl, x.CreatedAt,
             db.ExternalLogins.Any(l => l.UserId == x.Id && l.Provider == "telegram"),
-            db.ExternalLogins.Where(l => l.UserId == x.Id && l.Provider == "telegram").Select(l => l.ProviderUserId).FirstOrDefault())).SingleOrDefaultAsync(ct);
+            db.ExternalLogins.Where(l => l.UserId == x.Id && l.Provider == "telegram").Select(l => l.ProviderUserId).FirstOrDefault(), x.PreferredDistrict == null ? null : x.PreferredDistrict.ToString(), x.AllowTelegramContact, x.NotificationsEnabled)).SingleOrDefaultAsync(ct);
 }

@@ -22,6 +22,82 @@ namespace PoDorozi.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("PoDorozi.Domain.Booking", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Message")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid>("PassengerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Seats")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid>("SubmissionKey")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TripId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PassengerId", "CreatedAt");
+
+                    b.HasIndex("PassengerId", "SubmissionKey")
+                        .IsUnique();
+
+                    b.HasIndex("TripId", "PassengerId")
+                        .IsUnique();
+
+                    b.HasIndex("TripId", "Status");
+
+                    b.ToTable("Bookings", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Bookings_Seats", "\"Seats\" BETWEEN 1 AND 8");
+                        });
+                });
+
+            modelBuilder.Entity("PoDorozi.Domain.Conversation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("PassengerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TripId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PassengerId");
+
+                    b.HasIndex("TripId", "PassengerId")
+                        .IsUnique();
+
+                    b.ToTable("Conversations");
+                });
+
             modelBuilder.Entity("PoDorozi.Domain.ExternalLogin", b =>
                 {
                     b.Property<Guid>("Id")
@@ -66,6 +142,10 @@ namespace PoDorozi.Infrastructure.Persistence.Migrations
                         .HasMaxLength(250)
                         .HasColumnType("character varying(250)");
 
+                    b.Property<string>("District")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
                     b.Property<double?>("Latitude")
                         .HasColumnType("double precision");
 
@@ -79,6 +159,8 @@ namespace PoDorozi.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("District");
+
                     b.HasIndex("Name", "Area")
                         .IsUnique();
 
@@ -90,6 +172,7 @@ namespace PoDorozi.Infrastructure.Persistence.Migrations
                             Id = new Guid("10000000-0000-0000-0000-000000000001"),
                             Area = "Львів",
                             CoordinateSource = "https://www.openstreetmap.org/relation/2166192",
+                            District = "Halytskyi",
                             Latitude = 49.841931600000002,
                             Longitude = 24.032373100000001,
                             Name = "Центр"
@@ -99,6 +182,7 @@ namespace PoDorozi.Infrastructure.Persistence.Migrations
                             Id = new Guid("10000000-0000-0000-0000-000000000002"),
                             Area = "Львів",
                             CoordinateSource = "https://www.openstreetmap.org/node/1831445863",
+                            District = "Sykhivskyi",
                             Latitude = 49.794117,
                             Longitude = 24.057585,
                             Name = "Сихів"
@@ -108,6 +192,7 @@ namespace PoDorozi.Infrastructure.Persistence.Migrations
                             Id = new Guid("10000000-0000-0000-0000-000000000003"),
                             Area = "Львів",
                             CoordinateSource = "https://www.openstreetmap.org/relation/2126586",
+                            District = "Frankivskyi",
                             Latitude = 49.810423700000001,
                             Longitude = 24.001237199999998,
                             Name = "Франківський район"
@@ -116,13 +201,18 @@ namespace PoDorozi.Infrastructure.Persistence.Migrations
                         {
                             Id = new Guid("10000000-0000-0000-0000-000000000004"),
                             Area = "Львів",
-                            Name = "Залізничний вокзал", CoordinateSource = "https://www.openstreetmap.org/node/9543603568", Latitude = 49.8399112, Longitude = 23.9938644
+                            CoordinateSource = "https://www.openstreetmap.org/node/9543603568",
+                            District = "Zaliznychnyi",
+                            Latitude = 49.839911200000003,
+                            Longitude = 23.9938644,
+                            Name = "Залізничний вокзал"
                         },
                         new
                         {
                             Id = new Guid("10000000-0000-0000-0000-000000000005"),
                             Area = "Львів",
                             CoordinateSource = "https://www.openstreetmap.org/node/1831906069",
+                            District = "Zaliznychnyi",
                             Latitude = 49.846227499999998,
                             Longitude = 23.978914199999998,
                             Name = "Левандівка"
@@ -132,6 +222,7 @@ namespace PoDorozi.Infrastructure.Persistence.Migrations
                             Id = new Guid("10000000-0000-0000-0000-000000000006"),
                             Area = "Львів",
                             CoordinateSource = "https://www.openstreetmap.org/node/1831923906",
+                            District = "Shevchenkivskyi",
                             Latitude = 49.874485999999997,
                             Longitude = 23.9485809,
                             Name = "Рясне"
@@ -141,6 +232,7 @@ namespace PoDorozi.Infrastructure.Persistence.Migrations
                             Id = new Guid("10000000-0000-0000-0000-000000000007"),
                             Area = "Львів",
                             CoordinateSource = "https://www.openstreetmap.org/node/1831917245",
+                            District = "Shevchenkivskyi",
                             Latitude = 49.855029500000001,
                             Longitude = 24.033418600000001,
                             Name = "Підзамче"
@@ -150,6 +242,7 @@ namespace PoDorozi.Infrastructure.Persistence.Migrations
                             Id = new Guid("10000000-0000-0000-0000-000000000008"),
                             Area = "Львів",
                             CoordinateSource = "https://www.openstreetmap.org/way/147598593",
+                            District = "Frankivskyi",
                             Latitude = 49.8029461,
                             Longitude = 24.008655399999999,
                             Name = "Наукова"
@@ -234,7 +327,113 @@ namespace PoDorozi.Infrastructure.Persistence.Migrations
                             Latitude = 49.718958200000003,
                             Longitude = 23.904728800000001,
                             Name = "Пустомити"
+                        },
+                        new
+                        {
+                            Id = new Guid("10000000-0000-0000-0000-000000000018"), Area = "Львів", District = "Lychakivskyi",
+                            CoordinateSource = "https://www.openstreetmap.org/node/3955320271",
+                            Latitude = 49.8375740, Longitude = 24.0476411, Name = "Личаків"
                         });
+                });
+
+            modelBuilder.Entity("PoDorozi.Domain.Message", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ConversationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("SenderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SubmissionKey")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SenderId", "CreatedAt");
+
+                    b.HasIndex("SenderId", "SubmissionKey")
+                        .IsUnique();
+
+                    b.HasIndex("ConversationId", "CreatedAt", "Id");
+
+                    b.ToTable("Messages");
+                });
+
+            modelBuilder.Entity("PoDorozi.Domain.Notification", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("ReadAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Target")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "CreatedAt");
+
+                    b.ToTable("Notifications");
+                });
+
+            modelBuilder.Entity("PoDorozi.Domain.NotificationOutbox", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("AvailableAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("DeliveredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("NotificationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PermanentError")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AvailableAt")
+                        .HasFilter("\"DeliveredAt\" IS NULL AND \"PermanentError\" IS NULL");
+
+                    b.HasIndex("NotificationId")
+                        .IsUnique();
+
+                    b.ToTable("NotificationOutbox");
                 });
 
             modelBuilder.Entity("PoDorozi.Domain.RideRequest", b =>
@@ -382,11 +581,56 @@ namespace PoDorozi.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("PoDorozi.Domain.TripOffer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("BookingId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Message")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid>("RideRequestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid>("TripId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BookingId");
+
+                    b.HasIndex("RideRequestId", "Status");
+
+                    b.HasIndex("TripId", "RideRequestId")
+                        .IsUnique();
+
+                    b.ToTable("TripOffers");
+                });
+
             modelBuilder.Entity("PoDorozi.Domain.User", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("AllowTelegramContact")
+                        .HasColumnType("boolean");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -396,9 +640,16 @@ namespace PoDorozi.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<bool>("NotificationsEnabled")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("PhotoUrl")
                         .HasMaxLength(2048)
                         .HasColumnType("character varying(2048)");
+
+                    b.Property<string>("PreferredDistrict")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -412,15 +663,42 @@ namespace PoDorozi.Infrastructure.Persistence.Migrations
                     b.ToTable("Users");
                 });
 
+            modelBuilder.Entity("PoDorozi.Domain.UserBlock", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TargetId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("UserId", "TargetId");
+
+                    b.HasIndex("TargetId");
+
+                    b.ToTable("UserBlocks");
+                });
+
             modelBuilder.Entity("PoDorozi.Domain.Vehicle", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("Archived")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Color")
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValue(new DateTimeOffset(new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)));
+
+                    b.Property<string>("LicensePlate")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
                     b.Property<string>("Make")
                         .IsRequired()
@@ -435,11 +713,27 @@ namespace PoDorozi.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("OwnerId")
                         .HasColumnType("uuid");
 
+                    b.Property<int>("PassengerSeats")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(8);
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValue(new DateTimeOffset(new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)));
+
+                    b.Property<int?>("Year")
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("OwnerId");
+                    b.HasIndex("OwnerId", "Archived");
 
-                    b.ToTable("Vehicles");
+                    b.ToTable("Vehicles", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Vehicles_Seats", "\"PassengerSeats\" BETWEEN 1 AND 8");
+                        });
                 });
 
             modelBuilder.Entity("PoDorozi.Infrastructure.Persistence.AppSession", b =>
@@ -477,6 +771,44 @@ namespace PoDorozi.Infrastructure.Persistence.Migrations
                     b.ToTable("Sessions");
                 });
 
+            modelBuilder.Entity("PoDorozi.Domain.Booking", b =>
+                {
+                    b.HasOne("PoDorozi.Domain.User", "Passenger")
+                        .WithMany()
+                        .HasForeignKey("PassengerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PoDorozi.Domain.Trip", "Trip")
+                        .WithMany()
+                        .HasForeignKey("TripId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Passenger");
+
+                    b.Navigation("Trip");
+                });
+
+            modelBuilder.Entity("PoDorozi.Domain.Conversation", b =>
+                {
+                    b.HasOne("PoDorozi.Domain.User", "Passenger")
+                        .WithMany()
+                        .HasForeignKey("PassengerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PoDorozi.Domain.Trip", "Trip")
+                        .WithMany()
+                        .HasForeignKey("TripId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Passenger");
+
+                    b.Navigation("Trip");
+                });
+
             modelBuilder.Entity("PoDorozi.Domain.ExternalLogin", b =>
                 {
                     b.HasOne("PoDorozi.Domain.User", "User")
@@ -486,6 +818,47 @@ namespace PoDorozi.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("PoDorozi.Domain.Message", b =>
+                {
+                    b.HasOne("PoDorozi.Domain.Conversation", "Conversation")
+                        .WithMany()
+                        .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PoDorozi.Domain.User", "Sender")
+                        .WithMany()
+                        .HasForeignKey("SenderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Conversation");
+
+                    b.Navigation("Sender");
+                });
+
+            modelBuilder.Entity("PoDorozi.Domain.Notification", b =>
+                {
+                    b.HasOne("PoDorozi.Domain.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("PoDorozi.Domain.NotificationOutbox", b =>
+                {
+                    b.HasOne("PoDorozi.Domain.Notification", "Notification")
+                        .WithMany()
+                        .HasForeignKey("NotificationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Notification");
                 });
 
             modelBuilder.Entity("PoDorozi.Domain.RideRequest", b =>
@@ -547,6 +920,45 @@ namespace PoDorozi.Infrastructure.Persistence.Migrations
                     b.Navigation("ToLocation");
 
                     b.Navigation("Vehicle");
+                });
+
+            modelBuilder.Entity("PoDorozi.Domain.TripOffer", b =>
+                {
+                    b.HasOne("PoDorozi.Domain.Booking", null)
+                        .WithMany()
+                        .HasForeignKey("BookingId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PoDorozi.Domain.RideRequest", "RideRequest")
+                        .WithMany()
+                        .HasForeignKey("RideRequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PoDorozi.Domain.Trip", "Trip")
+                        .WithMany()
+                        .HasForeignKey("TripId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("RideRequest");
+
+                    b.Navigation("Trip");
+                });
+
+            modelBuilder.Entity("PoDorozi.Domain.UserBlock", b =>
+                {
+                    b.HasOne("PoDorozi.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("TargetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PoDorozi.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("PoDorozi.Domain.Vehicle", b =>

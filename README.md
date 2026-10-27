@@ -1,22 +1,26 @@
-# ПоДорозі · Sprint 1
+# ПоДорозі · Sprint 3
 
 Спільні поїздки Львовом і поруч. React + TypeScript + Vite, ASP.NET Core **.NET 10**, EF Core 10 / Npgsql, PostgreSQL. The existing solution and all four original project names are preserved; the test project is added to that solution.
 
-Latest iteration: [Telegram auth, passenger comments, request details and route maps](docs/product-iteration.md), including Windows commands, migration summary and manual Telegram QA.
+Latest iteration: [District discovery, owned vehicles, bookings, offers, messaging and notification outbox](docs/sprint-3.md). Includes Windows launch commands, Telegram configuration, API contracts, limitations and QA.
 
 ## Implemented
+
+- Six persistent district preferences and role-aware server-side discovery/search.
+- Owned vehicle management, atomic bookings and driver-to-passenger offers.
+- Safe public contact, persisted conversations, block support and notification outbox.
 
 - Original ivory/navy/terracotta Ukrainian interface: home, search, trip details, create trip, my trips, requests, profile.
 - Public real-data search with route, Kyiv date/time, seats, free-only filtering and pagination.
 - Verified Telegram login; permanent internal user UUID; unique provider identity; profile ownership.
 - Real PostgreSQL trip writes, driver identity from the authenticated session, server and form validation.
 - Server-side revocable sessions, refresh rotation and logout. No browser localStorage credentials.
-- Initial EF migration and 17 named locations, without invented coordinates or seeded people/trips.
+- Additive EF migrations and 18 named locations, without invented coordinates or seeded people/trips.
 - Responsive layouts, Telegram safe areas/back navigation, reduced motion, self-hosted Cyrillic fonts.
 - Passenger search requests with comments, private member details, two route points, driver-facing feed and owner-only closure/history.
-- Lazy Leaflet/OSM maps in route setup and details; 17 source-linked area points, without live GPS or invented routing/ETA.
+- Lazy Leaflet/OSM maps in route setup and details; 18 source-linked area points, without live GPS or invented routing/ETA.
 
-Booking, messaging, payments, live location, vehicle editing and ratings are intentionally unavailable and labelled in the UI. Passenger search requests are implemented; they do not reserve a seat. Browser guests can view trips; publishing requires a real Telegram login.
+Bookings, driver offers, vehicle editing, public profiles and persisted trip conversations are implemented. Telegram delivery uses an opt-in persistent outbox. Passenger search requests reserve seats only after offer acceptance or booking confirmation. Payments, live location and ratings remain unavailable. Browser guests can view trips; publishing requires a real Telegram login.
 
 ## Windows prerequisites
 

@@ -3,8 +3,8 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LocationSelect, useLocations } from '../locations/LocationSelect';
 import { kyivLocalToUtc, kyivToday } from '../../shared/dates';
 import { api, ApiError } from '../../services/api';
@@ -28,9 +28,10 @@ const schema = z.object({
 });
 type Values = z.infer<typeof schema>;
 export function CreateTripForm() {
-  const navigate = useNavigate(); const cache = useQueryClient(); const locations = useLocations(); const [failure, setFailure] = useState('');
-  const { register, handleSubmit, watch, setValue, setError, formState: { errors, isSubmitting } } = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { fromLocationId: '', toLocationId: '', date: kyivToday(), time: '', seats: 3, contribution: 'free', pricePerSeat: 0, notes: '' } });
+  const [params] = useSearchParams(); const navigate = useNavigate(); const cache = useQueryClient(); const locations = useLocations(); const [failure, setFailure] = useState('');
+  const { register, handleSubmit, watch, setValue, setError, formState: { errors, isSubmitting } } = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { fromLocationId: params.get('from') ?? '', toLocationId: params.get('to') ?? '', date: params.get('date') ?? kyivToday(), time: params.get('time') ?? '', seats: 3, contribution: 'free', pricePerSeat: 0, notes: '' } });
   const mutation = useMutation({ mutationFn: api.createTrip });
+  const vehicles = useQuery({ queryKey: ['vehicles'], queryFn: api.vehicles }); const [vehicleId, setVehicleId] = useState('');
   const [seats, contribution] = watch(['seats', 'contribution']);
   const [fromId, toId] = watch(['fromLocationId', 'toLocationId']);
   const [fromPoint, setFromPoint] = useState<GeoPoint>(); const [toPoint, setToPoint] = useState<GeoPoint>();
@@ -38,9 +39,9 @@ export function CreateTripForm() {
   const submit = handleSubmit(async values => {
     setFailure('');
     try {
-      const trip = await mutation.mutateAsync({ fromLocationId: values.fromLocationId, toLocationId: values.toLocationId, departureAt: kyivLocalToUtc(values.date, values.time), seats: values.seats, pricePerSeat: values.contribution === 'free' ? 0 : values.pricePerSeat, notes: values.notes.trim() || undefined, ...(fromPoint ? { fromPoint } : {}), ...(toPoint ? { toPoint } : {}) });
+      const trip = await mutation.mutateAsync({ fromLocationId: values.fromLocationId, toLocationId: values.toLocationId, departureAt: kyivLocalToUtc(values.date, values.time), seats: values.seats, pricePerSeat: values.contribution === 'free' ? 0 : values.pricePerSeat, notes: values.notes.trim() || undefined, ...(vehicleId ? { vehicleId } : {}), ...(fromPoint ? { fromPoint } : {}), ...(toPoint ? { toPoint } : {}) });
       await Promise.all([cache.invalidateQueries({ queryKey: ['trips'] }), cache.invalidateQueries({ queryKey: ['my-trips'] }), cache.invalidateQueries({ queryKey: ['profile-activity'] })]);
-      cache.setQueryData(['trip', trip.id], trip); navigate(`/trips/${trip.id}`, { state: { created: true }, replace: true });
+      cache.setQueryData(['trip', trip.id], trip); navigate(params.get('request') ? `/requests/${params.get('request')}` : `/trips/${trip.id}`, { state: { created: true }, replace: true });
     } catch (e) {
       setFailure(e instanceof ApiError && e.errors ? Object.values(e.errors).flat().join(' ') : e instanceof Error ? e.message : 'Не вдалося опублікувати поїздку.');
       if (e instanceof ApiError && e.errors) Object.entries(e.errors).forEach(([key, messages]) => { const field = key === 'departureAt' ? 'time' : key; if (field in schema.shape) setError(field as keyof Values, { message: messages.join(' ') }); });
@@ -51,7 +52,7 @@ export function CreateTripForm() {
   return <div className="create-grid"><form className="create-form" onSubmit={submit} noValidate><fieldset disabled={isSubmitting}><div className="form-section-heading"><span>01</span><h2>Ваш маршрут</h2></div><div className="form-fields"><label htmlFor="fromLocationId">Звідки їдете<LocationSelect id="fromLocationId" placeholder="Оберіть місце відправлення" {...register('fromLocationId')} {...a11y('fromLocationId')} />{error('fromLocationId')}</label><label htmlFor="toLocationId">Куди прямуєте<LocationSelect id="toLocationId" placeholder="Оберіть місце прибуття" {...register('toLocationId')} {...a11y('toLocationId')} />{error('toLocationId')}</label></div>{locations.isError && <ErrorState error={locations.error} retry={() => void locations.refetch()} />}
     <RouteMapContext from={locations.data?.find(l => l.id === fromId)} to={locations.data?.find(l => l.id === toId)} fromPoint={fromPoint} toPoint={toPoint} onFromPoint={setFromPoint} onToPoint={setToPoint} />
     <div className="form-fields two-columns"><label htmlFor="date">Дата виїзду<input id="date" type="date" min={kyivToday()} {...register('date')} {...a11y('date')} />{error('date')}</label><label htmlFor="time">Час виїзду<input id="time" type="time" {...register('time')} {...a11y('time')} />{error('time')}</label></div><p className="field-hint">Увесь час — за Києвом (Europe/Kyiv).</p>
-    <div className="form-section-heading"><span>02</span><h2>Місце поруч</h2></div><div className="seats-control"><div><strong>Пасажирських місць</strong><p>Від 1 до 8, без місця водія</p></div><div className="stepper"><button type="button" aria-label="Менше місць" disabled={seats <= 1} onClick={() => setValue('seats', seats - 1, { shouldValidate: true })}><Minus size={18} /></button><output aria-live="polite"><Armchair size={17} />{seats}</output><button type="button" aria-label="Більше місць" disabled={seats >= 8} onClick={() => setValue('seats', seats + 1, { shouldValidate: true })}><Plus size={18} /></button></div></div>{error('seats')}
+    <label className="standalone-field">Автомобіль<select aria-label="Автомобіль" value={vehicleId} onChange={e => setVehicleId(e.target.value)}><option value="">Без прив’язаного авто</option>{vehicles.data?.filter(v => !v.archived).map(v => <option key={v.id} value={v.id}>{v.make} {v.model} · {v.passengerSeats} місць</option>)}</select></label><a className="text-button" href="/profile#vehicles">Керувати автомобілями</a>{vehicles.isError && <p className="form-error" role="alert">{vehicles.error.message}</p>}<div className="form-section-heading"><span>02</span><h2>Місце поруч</h2></div><div className="seats-control"><div><strong>Пасажирських місць</strong><p>Від 1 до 8, без місця водія</p></div><div className="stepper"><button type="button" aria-label="Менше місць" disabled={seats <= 1} onClick={() => setValue('seats', seats - 1, { shouldValidate: true })}><Minus size={18} /></button><output aria-live="polite"><Armchair size={17} />{seats}</output><button type="button" aria-label="Більше місць" disabled={seats >= 8} onClick={() => setValue('seats', seats + 1, { shouldValidate: true })}><Plus size={18} /></button></div></div>{error('seats')}
     <div className="contribution-options" role="group" aria-label="Умови поїздки"><label className={contribution === 'free' ? 'chosen' : ''}><input type="radio" value="free" {...register('contribution')} onChange={e => { void register('contribution').onChange(e); setValue('pricePerSeat', 0); }} /><span><strong>Безкоштовно</strong><small>Просто по дорозі</small></span>{contribution === 'free' && <Check size={18} />}</label><label className={contribution === 'fixed' ? 'chosen' : ''}><input type="radio" value="fixed" {...register('contribution')} /><span><strong>З внеском</strong><small>На спільну дорогу</small></span>{contribution === 'fixed' && <Check size={18} />}</label></div>
     {contribution === 'fixed' && <label className="standalone-field" htmlFor="pricePerSeat">Внесок за одне місце, грн<input id="pricePerSeat" type="number" inputMode="decimal" min="0.01" max="5000" step="0.01" {...register('pricePerSeat', { valueAsNumber: true })} {...a11y('pricePerSeat')} />{error('pricePerSeat')}</label>}
     <div className="form-section-heading"><span>03</span><h2>Щось важливе?</h2><small>Необов’язково</small></div><label className="standalone-field" htmlFor="notes">Примітка для пасажирів<textarea id="notes" rows={4} maxLength={1000} placeholder="Де зустрітися, чи є місце для валізи, інші деталі…" {...register('notes')} {...a11y('notes')} />{error('notes')}</label>

@@ -1,0 +1,1 @@
+export const districts = [ ['Halytskyi', 'Галицький'], ['Frankivskyi', 'Франківський'], ['Sykhivskyi', 'Сихівський'], ['Shevchenkivskyi', 'Шевченківський'], ['Lychakivskyi', 'Личаківський'], ['Zaliznychnyi', 'Залізничний'] ] as const;

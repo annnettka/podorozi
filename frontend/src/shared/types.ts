@@ -1,14 +1,24 @@
 export interface GeoPoint { latitude: number; longitude: number }
-export interface Location { id: string; name: string; area: string; latitude?: number | null; longitude?: number | null; coordinateSource?: string | null }
-export interface Profile { id: string; displayName: string; username: string | null; photoUrl: string | null; createdAt: string; telegramLinked: boolean; telegramUserId?: string | null }
+export interface Location { id: string; name: string; area: string; latitude?: number | null; longitude?: number | null; coordinateSource?: string | null; district?: string | null }
+export interface Profile { id: string; displayName: string; username: string | null; photoUrl: string | null; createdAt: string; telegramLinked: boolean; telegramUserId?: string | null; preferredDistrict?: string | null; allowTelegramContact?: boolean; notificationsEnabled?: boolean }
 export interface Trip {
   id: string; from: Location; to: Location; departureAt: string; seats: number; pricePerSeat: number;
   notes: string | null; status: 'Published' | 'Completed' | 'Cancelled';
   driver: { id: string; displayName: string; photoUrl: string | null };
-  vehicle: { make: string; model: string; color: string | null } | null;
+  vehicle: { make: string; model: string; color: string | null; year?: number | null } | null;
 }
 export interface Page<T> { items: T[]; page: number; pageSize: number; totalCount: number }
-export interface TripFilters { fromLocationId?: string; toLocationId?: string; departureFrom?: string; departureTo?: string; freeOnly?: boolean; minSeats?: number; page?: number; period?: 'active' | 'past' }
-export interface CreateTrip { fromLocationId: string; toLocationId: string; departureAt: string; seats: number; pricePerSeat: number; notes?: string; fromPoint?: GeoPoint; toPoint?: GeoPoint }
+export interface TripFilters { fromLocationId?: string; toLocationId?: string; departureFrom?: string; departureTo?: string; freeOnly?: boolean; minSeats?: number; page?: number; period?: 'active' | 'past'; originDistrict?: string; search?: string; scope?: string; includeFull?: boolean }
+export interface CreateTrip { fromLocationId: string; toLocationId: string; departureAt: string; seats: number; pricePerSeat: number; notes?: string; vehicleId?: string; fromPoint?: GeoPoint; toPoint?: GeoPoint }
 export interface CreateRideRequest { fromLocationId: string; toLocationId: string; departureAt: string; seats: number; pricePerSeat: number; comment?: string; fromPoint?: GeoPoint; toPoint?: GeoPoint }
-export interface RideRequest { id: string; from: Location; to: Location; departureAt: string; seats: number; pricePerSeat: number; comment: string | null; status: 'Open' | 'Cancelled'; passenger: Trip['driver']; createdAt: string }
+export interface RideRequest { id: string; from: Location; to: Location; departureAt: string; seats: number; pricePerSeat: number; comment: string | null; status: 'Open' | 'Cancelled' | 'Fulfilled'; passenger: Trip['driver']; createdAt: string }
+
+export interface VehicleInput { make: string; model: string; color: string | null; year: number | null; licensePlate: string | null; passengerSeats: number }
+export interface OwnedVehicle extends VehicleInput { id: string; archived: boolean; createdAt: string; updatedAt: string }
+export interface PreferencesInput { preferredDistrict: string | null; allowTelegramContact: boolean; notificationsEnabled: boolean }
+export interface PublicProfile { id: string; displayName: string; photoUrl: string | null; contactUrl: string | null; vehicles: NonNullable<Trip['vehicle']>[]; blocked: boolean }
+export interface Booking { id: string; trip: Trip; passenger: Trip['driver']; seats: number; message: string | null; status: 'Pending' | 'Confirmed' | 'Rejected' | 'Cancelled'; createdAt: string }
+export interface Offer { id: string; rideRequestId: string; trip: Trip; passenger: Trip['driver']; seats: number; message: string | null; status: 'Pending' | 'Accepted' | 'Rejected' | 'Cancelled'; bookingId: string | null }
+export interface Conversation { id: string; tripId: string; other: Trip['driver']; createdAt: string }
+export interface Message { id: string; senderId: string; text: string; createdAt: string }
+export interface Notification { id: string; text: string; target: string; createdAt: string; readAt: string | null }

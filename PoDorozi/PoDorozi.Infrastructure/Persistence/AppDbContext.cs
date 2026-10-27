@@ -12,6 +12,13 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<Trip> Trips => Set<Trip>();
     public DbSet<RideRequest> RideRequests => Set<RideRequest>();
     public DbSet<AppSession> Sessions => Set<AppSession>();
+    public DbSet<Booking> Bookings => Set<Booking>();
+    public DbSet<TripOffer> TripOffers => Set<TripOffer>();
+    public DbSet<Conversation> Conversations => Set<Conversation>();
+    public DbSet<Message> Messages => Set<Message>();
+    public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<NotificationOutbox> NotificationOutbox => Set<NotificationOutbox>();
+    public DbSet<UserBlock> UserBlocks => Set<UserBlock>();
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
 }

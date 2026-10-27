@@ -2,15 +2,15 @@ using PoDorozi.Domain;
 
 namespace PoDorozi.Application;
 
-public sealed record LocationDto(Guid Id, string Name, string Area, double? Latitude = null, double? Longitude = null, string? CoordinateSource = null);
+public sealed record LocationDto(Guid Id, string Name, string Area, double? Latitude = null, double? Longitude = null, string? CoordinateSource = null, string? District = null);
 public sealed record GeoPointDto(double Latitude, double Longitude)
 {
     public GeoPoint ToDomain() => new(Latitude, Longitude);
 }
 public sealed record PublicDriverDto(Guid Id, string DisplayName, string? PhotoUrl);
-public sealed record VehicleDto(string Make, string Model, string? Color);
+public sealed record VehicleDto(string Make, string Model, string? Color, int? Year = null);
 public sealed record ProfileDto(Guid Id, string DisplayName, string? Username, string? PhotoUrl,
-    DateTimeOffset CreatedAt, bool TelegramLinked, string? TelegramUserId = null);
+    DateTimeOffset CreatedAt, bool TelegramLinked, string? TelegramUserId = null, string? PreferredDistrict = null, bool AllowTelegramContact = false, bool NotificationsEnabled = false);
 public sealed record TripDto(Guid Id, LocationDto From, LocationDto To, DateTimeOffset DepartureAt,
     int Seats, decimal PricePerSeat, string? Notes, string Status, PublicDriverDto Driver, VehicleDto? Vehicle);
 public sealed record PageDto<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalCount);
@@ -18,13 +18,13 @@ public sealed record CreateTripRequest(Guid FromLocationId, Guid ToLocationId, D
     int Seats, decimal PricePerSeat, string? Notes, Guid? VehicleId, GeoPointDto? FromPoint = null, GeoPointDto? ToPoint = null);
 public sealed record TripFilter(Guid? FromLocationId = null, Guid? ToLocationId = null,
     DateTimeOffset? DepartureFrom = null, DateTimeOffset? DepartureTo = null,
-    int MinSeats = 1, bool FreeOnly = false, int Page = 1, int PageSize = 12, string Period = "active")
+    int MinSeats = 1, bool FreeOnly = false, int Page = 1, int PageSize = 12, string Period = "active", District? OriginDistrict = null, string? Search = null, bool CityOnly = false, bool NearbyOnly = false, bool IncludeFull = false)
 {
     public void Validate()
     {
         if (Page < 1 || Page > 10000 || PageSize is < 1 or > 50 || MinSeats is < 1 or > 8 ||
             (DepartureFrom.HasValue && DepartureTo.HasValue && DepartureFrom >= DepartureTo) ||
-            Period is not ("active" or "past"))
+            Period is not ("active" or "past") || Search?.Length > 120 || (OriginDistrict.HasValue && !Enum.IsDefined(OriginDistrict.Value)))
             throw new RuleViolationException(new() { ["filters"] = ["Некоректні параметри пошуку або сторінки."] });
     }
 }

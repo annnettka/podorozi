@@ -20,12 +20,17 @@ public sealed class RideRequestRepository(AppDbContext db) : IRideRequestReposit
         f.Validate(); var q = db.RideRequests.AsNoTracking();
         if (mine) q = q.Where(x => x.PassengerId == userId);
         else q = q.Where(x => x.PassengerId != userId);
-        q = mine && f.Period == "past" ? q.Where(x => x.DepartureAt <= now || x.Status == RideRequestStatus.Cancelled)
+        q = mine && f.Period == "past" ? q.Where(x => x.DepartureAt <= now || x.Status != RideRequestStatus.Open)
             : q.Where(x => x.DepartureAt > now && x.Status == RideRequestStatus.Open);
         if (f.FromLocationId is { } from) q = q.Where(x => x.FromLocationId == from);
         if (f.ToLocationId is { } to) q = q.Where(x => x.ToLocationId == to);
         if (f.DepartureFrom is { } start) { var utc = start.ToUniversalTime(); q = q.Where(x => x.DepartureAt >= utc); }
         if (f.DepartureTo is { } end) { var utc = end.ToUniversalTime(); q = q.Where(x => x.DepartureAt < utc); }
+        if (f.OriginDistrict is {} district) q = q.Where(x => x.FromLocation.District == district);
+        if (f.CityOnly) q = q.Where(x => x.FromLocation.District != null);
+        if (f.NearbyOnly) q = q.Where(x => x.FromLocation.District == null);
+        if (!string.IsNullOrWhiteSpace(f.Search)) { var pattern = "%" + f.Search.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
+            q = q.Where(x => EF.Functions.ILike(x.FromLocation.Name, pattern) || EF.Functions.ILike(x.ToLocation.Name, pattern) || EF.Functions.ILike(x.Comment ?? "", pattern) || EF.Functions.ILike(x.Passenger.DisplayName, pattern)); }
         if (f.FreeOnly) q = q.Where(x => x.PricePerSeat == 0);
         q = q.Where(x => x.Seats >= f.MinSeats);
         var count = await q.CountAsync(ct);
@@ -34,9 +39,17 @@ public sealed class RideRequestRepository(AppDbContext db) : IRideRequestReposit
     }
     public async Task<bool> Cancel(Guid id, Guid userId, CancellationToken ct)
     {
-        if (!await db.RideRequests.AnyAsync(x => x.Id == id && x.PassengerId == userId, ct)) return false;
-        await db.RideRequests.Where(x => x.Id == id && x.PassengerId == userId && x.Status == RideRequestStatus.Open)
-            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, RideRequestStatus.Cancelled), ct);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var request = await db.RideRequests.FromSqlInterpolated($"SELECT * FROM \"RideRequests\" WHERE \"Id\" = {id} AND \"PassengerId\" = {userId} FOR UPDATE").SingleOrDefaultAsync(ct);
+        if (request is null) return false;
+        if (request.Status == RideRequestStatus.Open) {
+            await db.RideRequests.Where(x => x.Id == id).ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, RideRequestStatus.Cancelled), ct);
+            var offers = await db.TripOffers.Include(o => o.Trip).Where(o => o.RideRequestId == id && o.Status == OfferStatus.Pending).ToListAsync(ct);
+            foreach (var offer in offers) { offer.Status = OfferStatus.Cancelled; offer.UpdatedAt = DateTimeOffset.UtcNow;
+                MobilityRules.Notify(db, offer.Trip.DriverId, "Пасажир закрив запит на попутку.", $"offer_{offer.Id}", DateTimeOffset.UtcNow); }
+            await db.SaveChangesAsync(ct);
+        }
+        await tx.CommitAsync(ct);
         return true;
     }
 }

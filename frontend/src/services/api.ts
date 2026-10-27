@@ -1,4 +1,4 @@
-import type { CreateTrip, CreateRideRequest, RideRequest, Location, Page, Profile, Trip, TripFilters } from '../shared/types';
+import type { Booking, Offer, Conversation, Message, Notification, OwnedVehicle, VehicleInput, PreferencesInput, PublicProfile, CreateTrip, CreateRideRequest, RideRequest, Location, Page, Profile, Trip, TripFilters } from '../shared/types';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public errors?: Record<string, string[]>, public code?: string) { super(message); }
@@ -24,13 +24,37 @@ function query(filters: TripFilters) {
   return params.toString();
 }
 export const api = {
+  preferences: (input: PreferencesInput) => request<Profile>('/users/me/preferences', { method: 'PUT', body: JSON.stringify(input) }),
+  publicProfile: (id: string) => request<PublicProfile>(`/users/${encodeURIComponent(id)}/public`),
+  block: (id: string, blocked: boolean) => request<void>(`/users/${encodeURIComponent(id)}/block`, { method: 'PUT', body: JSON.stringify({ blocked }) }),
+  vehicles: () => request<OwnedVehicle[]>('/users/me/vehicles'),
+  saveVehicle: (input: VehicleInput, id?: string) => request<OwnedVehicle>(`/users/me/vehicles${id ? '/' + encodeURIComponent(id) : ''}`, { method: id ? 'PUT' : 'POST', body: JSON.stringify(input) }),
+  archiveVehicle: (id: string) => request<void>(`/users/me/vehicles/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  discoveryTrips: (filters: TripFilters, signal?: AbortSignal) => request<Page<Trip>>(`/discovery/passenger?${query(filters)}`, { signal }),
+  discoveryRequests: (filters: TripFilters, signal?: AbortSignal) => request<Page<RideRequest>>(`/discovery/driver?${query(filters)}`, { signal }),
+  book: (id: string, input: { seats: number; message?: string; submissionKey: string }) => request<Booking>(`/trips/${encodeURIComponent(id)}/bookings`, { method: 'POST', body: JSON.stringify(input) }),
+  myBooking: (id: string) => request<Booking | null>(`/trips/${encodeURIComponent(id)}/my-booking`),
+  bookings: (page = 1, role?: string) => request<Page<Booking>>(`/users/me/bookings?page=${page}${role ? '&role=' + encodeURIComponent(role) : ''}`),
+  booking: (id: string) => request<Booking>(`/bookings/${encodeURIComponent(id)}`),
+  bookingAction: (id: string, action: string) => request<Booking>(`/bookings/${encodeURIComponent(id)}/${encodeURIComponent(action)}`, { method: 'POST' }),
+  cancelTrip: (id: string) => request<void>(`/trips/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
+  offer: (id: string, tripId: string, message: string) => request<Offer>(`/ride-requests/${encodeURIComponent(id)}/offers`, { method: 'POST', body: JSON.stringify({ tripId, message }) }),
+  offers: (page = 1) => request<Page<Offer>>(`/users/me/offers?page=${page}`),
+  offerDetails: (id: string) => request<Offer>(`/offers/${encodeURIComponent(id)}`),
+  offerAction: (id: string, action: string) => request<Offer>(`/offers/${encodeURIComponent(id)}/${encodeURIComponent(action)}`, { method: 'POST' }),
+  openConversation: (tripId: string, passengerId: string) => request<Conversation>('/conversations', { method: 'POST', body: JSON.stringify({ tripId, passengerId }) }),
+  conversations: (page = 1) => request<Page<Conversation>>(`/conversations?page=${page}`),
+  messages: (id: string, page = 1) => request<Page<Message>>(`/conversations/${encodeURIComponent(id)}/messages?page=${page}`),
+  sendMessage: (id: string, text: string, submissionKey: string) => request<Message>(`/conversations/${encodeURIComponent(id)}/messages`, { method: 'POST', body: JSON.stringify({ text, submissionKey }) }),
+  notifications: (page = 1) => request<Page<Notification>>(`/notifications?page=${page}`),
+  readNotification: (id: string) => request<void>(`/notifications/${encodeURIComponent(id)}/read`, { method: 'POST' }),
   me: () => request<Profile>('/users/me'),
   login: (initData: string) => request<Profile>('/auth/telegram', { method: 'POST', body: JSON.stringify({ initData }) }),
   refresh: () => request<void>('/auth/refresh', { method: 'POST' }),
   logout: () => request<void>('/auth/logout', { method: 'POST' }),
   locations: (signal?: AbortSignal) => request<Location[]>('/locations', { signal }),
   trips: (filters: TripFilters, signal?: AbortSignal) => request<Page<Trip>>(`/trips?${query(filters)}`, { signal }),
-  myTrips: (filters: TripFilters, signal?: AbortSignal) => request<Page<Trip>>(`/users/me/trips?${query(filters)}`, { signal }),
+  myTrips: (filters: TripFilters, signal?: AbortSignal) => request<Page<Trip>>(`/users/me/trips?${query({ includeFull: true, ...filters })}`, { signal }),
   trip: (id: string, signal?: AbortSignal) => request<Trip>(`/trips/${encodeURIComponent(id)}`, { signal }),
   createTrip: (trip: CreateTrip) => request<Trip>('/trips', { method: 'POST', body: JSON.stringify(trip) }),
   rideRequests: (filters: TripFilters, mine = false, signal?: AbortSignal) => request<Page<RideRequest>>(`${mine ? '/users/me' : ''}/ride-requests?${query(filters)}`, { signal }),

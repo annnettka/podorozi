@@ -23,6 +23,7 @@ public static class LocationCoordinates
         15 => (49.7845960, 23.6465626, "https://www.openstreetmap.org/relation/8014864"),
         16 => (50.0561340, 23.9711967, "https://www.openstreetmap.org/relation/7992879"),
         17 => (49.7189582, 23.9047288, "https://www.openstreetmap.org/relation/4238150"),
+        18 => (49.8375740, 24.0476411, "https://www.openstreetmap.org/node/3955320271"),
         _ => null
     };
 }

@@ -9,7 +9,7 @@ public sealed record GeoPoint(double Latitude, double Longitude)
     }
 }
 
-public enum RideRequestStatus { Open, Cancelled }
+public enum RideRequestStatus { Open, Cancelled, Fulfilled }
 
 public sealed class RideRequest
 {
@@ -31,6 +31,7 @@ public sealed class RideRequest
     public string? Comment { get; private set; }
     public RideRequestStatus Status { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
+    public void Fulfill() => Status = RideRequestStatus.Fulfilled;
 
     public static RideRequest Create(Guid passenger, Guid from, Guid to, GeoPoint fromPoint, GeoPoint toPoint,
         DateTimeOffset departure, int seats, decimal price, string? comment, DateTimeOffset now)

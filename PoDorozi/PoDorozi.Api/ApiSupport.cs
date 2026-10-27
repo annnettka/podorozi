@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using Npgsql;
+using Microsoft.EntityFrameworkCore;
 using PoDorozi.Application;
 using PoDorozi.Domain;
 
@@ -21,7 +22,20 @@ public sealed class TripQuery
     public int? Page { get; set; }
     public int? PageSize { get; set; }
     public string? Period { get; set; }
-    public TripFilter Filter() => new(FromLocationId, ToLocationId, DepartureFrom, DepartureTo, MinSeats ?? 1, FreeOnly ?? false, Page ?? 1, PageSize ?? 12, Period ?? "active");
+    public string? OriginDistrict { get; set; }
+    public string? Search { get; set; }
+    public string? Scope { get; set; }
+    public bool? IncludeFull { get; set; }
+    public TripFilter Filter()
+    {
+        District? district = null;
+        if (OriginDistrict is not null) {
+            if (!Enum.TryParse<District>(OriginDistrict, out var parsed) || !Enum.IsDefined(parsed) || parsed.ToString() != OriginDistrict) throw new OperationException(400, "Некоректний район.");
+            district = parsed;
+        }
+        if (Scope is not (null or "all" or "mine" or "nearby")) throw new OperationException(400, "Некоректна область пошуку.");
+        return new(FromLocationId, ToLocationId, DepartureFrom, DepartureTo, MinSeats ?? 1, FreeOnly ?? false, Page ?? 1, PageSize ?? 12, Period ?? "active", district, Search, Scope is "all" or "mine", Scope == "nearby", IncludeFull ?? false);
+    }
 }
 public static class CurrentUser
 {
@@ -69,6 +83,8 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger, IPr
     {
         var (status, title) = ex switch
         {
+            OperationException operation => (operation.Status, operation.Message),
+            DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } } => (409, "Такий запит уже існує. Оновіть дані."),
             RuleViolationException => (400, "Перевірте введені дані."),
             IdentityRejectedException => (401, ex.Message),
             BadHttpRequestException => (400, "Некоректний запит."),

@@ -403,3 +403,50 @@ textarea { resize: vertical; line-height: 1.8; min-height: 120px; }
   .map-context-content { padding: 0 10px 12px; } .route-map { height: 240px; }
   .request-form .standalone-field select { font-size: 16px; }
 }
+/* District discovery and real trip collaboration use the existing ivory/navy palette. */
+.discovery-section { margin-top: 24px; }
+.role-switch { max-width: 480px; margin-bottom: 18px; }
+.district-chips { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 12px; scrollbar-width: thin; }
+.district-chips button { flex: 0 0 auto; min-height: 44px; padding: 10px 18px; border: 1px solid #18304726; border-radius: 24px; background: #fffdf8; color: #183047; font: inherit; cursor: pointer; }
+.district-chips button[aria-pressed="true"] { background: #183047; border-color: #183047; color: #f7f5f0; }
+.discovery-search { display: flex; gap: 10px; margin: 14px 0; }
+.discovery-search input { flex: 1; min-width: 0; }
+.results-count { margin: 20px 0; font-weight: 700; color: #52626f; }
+.discovery-skeleton { display: grid; grid-template-columns: repeat(3,1fr); gap: 18px; }
+.discovery-skeleton > div { min-height: 240px; background: #1830470b; border-radius: 20px; }
+.mobility-card { background: #fffdf8; border: 1px solid #1830471c; border-radius: 20px; padding: 26px; margin-bottom: 22px; min-width: 0; }
+.mobility-card h2 { margin: 12px 0 18px; }
+.mobility-card h1 { font-size: clamp(24px,4vw,40px); }
+.mobility-card p, .offer-trip p { line-height: 1.65; }
+.preferences-form, .vehicle-form, .booking-form, .offer-trip form, .message-form { display: grid; gap: 15px; }
+.preferences-form label:not(.checkbox-label), .booking-form label, .offer-trip label { display: grid; gap: 8px; font-size: 14px; font-weight: 600; }
+.preferences-form .checkbox-label { align-items: flex-start; line-height: 1.6; }
+.vehicle-list article { border-bottom: 1px solid #18304719; padding: 14px 0; }
+.vehicle-form fieldset { min-width: 0; }
+.action-row { display: flex; flex-wrap: wrap; gap: 12px; margin: 14px 0; }
+.status-pill { display: inline-flex; padding: 7px 12px; border-radius: 12px; background: #1830470c; color: #183047; font-size: 13px; font-weight: 700; }
+.status-Confirmed { background: #dfe7df; color: #34513e; }
+.status-Rejected, .status-Cancelled { color: #8b4435; background: #f5e4df; }
+.booking-actions { margin: 18px 0; }
+.booking-form input, .booking-form textarea, .offer-trip select, .preferences-form select { width: 100%; }
+.public-profile-link { display: flex; gap: 12px; align-items: center; padding: 18px 0; color: #183047; text-decoration: none; }
+.public-profile-link span:last-child { font-size: 12px; color: #66757d; margin-left: auto; }
+.public-profile { max-width: 780px; margin: 0 auto; }
+.public-profile > .button, .public-profile > .text-button { margin: 12px 12px 12px 0; }
+.message-text, .message-list p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.message-list { padding: 0; list-style: none; display: flex; flex-direction: column; gap: 14px; }
+.message-list li { max-width: 86%; padding: 14px 18px; border-radius: 16px; background: #1830470a; align-self: flex-start; }
+.message-list li.mine { align-self: flex-end; background: #f4e2d9; }
+.message-list small { font-size: 11px; color: #586671; }
+.message-list p { margin: 8px 0 0; }
+.message-form { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+.conversation-link { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; padding: 18px 0; border-bottom: 1px solid #1830471c; text-decoration: none; }
+.notification-row { border-bottom: 1px solid #1830471c; padding: 16px 12px; }
+.notification-row.unread { border-left: 3px solid #b64e34; }
+.notification-row .text-button { margin-left: 18px; }
+.offer-trip { border-top: 1px solid #1830471c; padding-top: 16px; }
+@media (prefers-reduced-motion: no-preference) { .district-chips button { transition: background .16s ease, color .16s ease; } .discovery-skeleton > div { animation: skeleton-pulse 1.5s ease-in-out infinite alternate; } }
+@keyframes skeleton-pulse { to { opacity: .45; } }
+@media (max-width: 760px) { .discovery-skeleton { grid-template-columns: 1fr; } .mobility-card { padding: 20px 16px; } .message-list li { max-width: 95%; } .header-right > .text-button { font-size: 11px; } .discovery-search .button { padding: 12px; } .offer-trip .action-row, .booking-actions .action-row { flex-direction: column; } }
+
+.card-booking-cta { display: block; padding-top: 12px; margin-top: 8px; border-top: 1px solid #18304712; color: var(--accent); font-size: 12px; font-weight: 700; }

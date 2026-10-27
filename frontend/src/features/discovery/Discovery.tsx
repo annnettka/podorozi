@@ -1,0 +1,53 @@
+import { districts } from '../../shared/districts';
+import { createContext, useContext, useState } from 'react';
+import type { ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import { api } from '../../services/api';
+import { useAuth } from '../auth/AuthProvider';
+import type { TripFilters } from '../../shared/types';
+import { AuthGate, EmptyState, ErrorState } from '../../components/ui/Primitives';
+import { TripCard } from '../trips/TripCard';
+import { RequestCard } from '../requests/RequestCard';
+import { PreferencesPanel } from '../profile/PreferencesPanel';
+
+type Role = 'passenger' | 'driver';
+const Context = createContext<{ role: Role; setRole(role: Role): void }>({ role: 'passenger', setRole() {} });
+export function DiscoveryProvider({ children }: { children: ReactNode }) {
+  const [role, set] = useState<Role>(() => { try { return localStorage.getItem('podorozi-context') === 'driver' ? 'driver' : 'passenger'; } catch { return 'passenger'; } });
+  return <Context.Provider value={{ role, setRole: value => { set(value); try { localStorage.setItem('podorozi-context', value); } catch { /* Storage is optional. */ } } }}>{children}</Context.Provider>;
+}
+export function RoleSwitch() {
+  const { role, setRole } = useContext(Context);
+  return <div className="tabs role-switch" aria-label="Ваш контекст">{([['passenger', 'Я пасажир'], ['driver', 'Я водій']] as const).map(([id, name]) => <button key={id} type="button" aria-pressed={role === id} className={role === id ? 'active' : ''} onClick={() => setRole(id)}>{name}</button>)}</div>;
+}
+export function Discovery({ filters }: { filters: TripFilters }) {
+  const { role } = useContext(Context); const { user } = useAuth();
+  const [scope, setScope] = useState<string | null>(null); const [search, setSearch] = useState(''); const [applied, setApplied] = useState('');
+  const [page, setPage] = useState(1); const [settings, setSettings] = useState(false);
+  const selected = scope ?? (user?.preferredDistrict ? 'mine' : 'all');
+  const effective: TripFilters = { ...filters, page, search: applied || undefined, scope: districts.some(([id]) => id === selected) ? 'all' : selected,
+    originDistrict: selected === 'mine' ? user?.preferredDistrict ?? undefined : districts.some(([id]) => id === selected) ? selected : undefined };
+  const trips = useQuery({ queryKey: ['discovery-trips', user?.id, effective], enabled: role === 'passenger', queryFn: ({ signal }) => user ? api.discoveryTrips(effective, signal) : api.trips(effective, signal) });
+  const requests = useQuery({ queryKey: ['discovery-requests', user?.id, effective], enabled: role === 'driver' && !!user, queryFn: ({ signal }) => api.discoveryRequests(effective, signal) });
+  const result = role === 'passenger' ? trips : requests;
+  const choose = (id: string) => { setScope(id); setPage(1); };
+  const content = <><div className="discovery-toolbar"><div className="district-chips" aria-label="Район відправлення">
+    {user?.preferredDistrict && <button aria-pressed={selected === 'mine'} onClick={() => choose('mine')}>Мій район</button>}
+    <button aria-pressed={selected === 'all'} onClick={() => choose('all')}>Усі</button>
+    {districts.map(([id, name]) => <button key={id} aria-pressed={selected === id} onClick={() => choose(id)}>{name}</button>)}
+    <button aria-pressed={selected === 'nearby'} onClick={() => choose('nearby')}>Поруч зі Львовом</button></div>
+    <p className="field-hint">Район відправлення · напрямок прибуття будь-який{selected === 'mine' ? ` · ${districts.find(([id]) => id === user?.preferredDistrict)?.[1] ?? ''}` : ''}</p>
+    <form className="discovery-search" onSubmit={e => { e.preventDefault(); setApplied(search.trim()); setPage(1); }}><label htmlFor="route-search" className="sr-only">Пошук маршруту</label><input id="route-search" type="search" maxLength={120} placeholder="Звідки, куди, слово в описі…" value={search} onChange={e => { setSearch(e.target.value); if (!e.target.value) { setApplied(''); setPage(1); } }} /><button className="button secondary" type="submit">Знайти</button></form>
+    {user && <button className="text-button" aria-expanded={settings} onClick={() => setSettings(v => !v)}>{user.preferredDistrict ? 'Змінити мій район' : 'Обрати мій район'}</button>}
+    {user && !user.preferredDistrict && !settings && <p className="notice">Поки показуємо все місто. Оберіть район, щоб наступного разу бачити поїздки поруч. Геолокація для цього не потрібна.</p>}
+    {settings && <PreferencesPanel districtOnly />}</div>
+    {result.isPending ? <div className="discovery-skeleton" role="status" aria-label="Завантажуємо результати"><div /><div /><div /></div> : result.isError ? <ErrorState error={result.error} retry={() => void result.refetch()} /> : <>
+      <p className="results-count" aria-live="polite">Знайдено: {result.data?.totalCount ?? 0}</p>
+      {!result.data?.items.length ? <EmptyState title="Тут ще є місце для ваших планів" description="Спробуйте «Усі», інший район або змініть пошук."><Link className="button primary" to={role === 'passenger' ? '/requests/new' : '/create-trip'}>{role === 'passenger' ? 'Шукаю попутку' : 'Опублікувати поїздку'}</Link></EmptyState>
+        : role === 'passenger' ? <div className="trip-grid">{trips.data?.items.map(t => <TripCard key={t.id} trip={t} />)}</div> : <div className="request-grid">{requests.data?.items.map(r => <RequestCard key={r.id} request={r} />)}</div>}
+      {!!result.data?.items.length && <div className="pagination"><span>Сторінка {page}</span><div><button className="button secondary small" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>Назад</button><button className="button secondary small" disabled={page * result.data.pageSize >= result.data.totalCount} onClick={() => setPage(p => p + 1)}>Далі</button></div></div>}</>}
+  </>;
+  return <section className="discovery-section"><div className="section-title"><div><p className="eyebrow">ЛЮДИ ПОРУЧ · СПІЛЬНИЙ НАПРЯМОК</p><h2>{role === 'passenger' ? 'Доступні поїздки' : 'Шукають попутку'}<span className="brand-dot">.</span></h2></div></div>
+    {role === 'driver' ? <AuthGate>{content}</AuthGate> : content}</section>;
+}

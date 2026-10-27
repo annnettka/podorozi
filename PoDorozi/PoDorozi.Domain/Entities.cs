@@ -8,6 +8,9 @@ public sealed class User
     public string? PhotoUrl { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
+    public District? PreferredDistrict { get; set; }
+    public bool AllowTelegramContact { get; set; }
+    public bool NotificationsEnabled { get; set; }
 }
 
 public sealed class ExternalLogin
@@ -27,6 +30,12 @@ public sealed class Vehicle
     public string Make { get; set; } = "";
     public string Model { get; set; } = "";
     public string? Color { get; set; }
+    public int? Year { get; set; }
+    public string? LicensePlate { get; set; }
+    public int PassengerSeats { get; set; } = 8;
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+    public bool Archived { get; set; }
 }
 
 public sealed class Location
@@ -34,6 +43,7 @@ public sealed class Location
     public Guid Id { get; set; }
     public string Name { get; set; } = "";
     public string Area { get; set; } = "";
+    public District? District { get; set; }
     public double? Latitude { get; set; }
     public double? Longitude { get; set; }
     public string? CoordinateSource { get; set; }
@@ -63,6 +73,7 @@ public sealed class Trip
     public double? FromLongitude { get; private set; }
     public double? ToLatitude { get; private set; }
     public double? ToLongitude { get; private set; }
+    public void Cancel() => Status = TripStatus.Cancelled;
 
     public static Trip Create(Guid driverId, Guid from, Guid to, DateTimeOffset departure,
         int seats, decimal price, string? notes, Guid? vehicleId, DateTimeOffset now, GeoPoint? fromPoint = null, GeoPoint? toPoint = null)
