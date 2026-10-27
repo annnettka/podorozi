@@ -1,0 +1,61 @@
+[Unit]
+Description=PoDorozi ASP.NET Core API
+Wants=network-online.target
+After=network-online.target postgresql.service
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=exec
+User=podorozi-api
+Group=podorozi-api
+WorkingDirectory=/opt/podorozi/api
+ExecStart=/usr/bin/dotnet /opt/podorozi/api/PoDorozi.Api.dll
+EnvironmentFile=/etc/podorozi/api.env
+# Keep these deployment settings out of api.env; EnvironmentFile can override them.
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=DOTNET_ENVIRONMENT=Production
+Environment=ASPNETCORE_URLS=http://127.0.0.1:5000
+Environment=ASPNETCORE_HTTPS_PORT=443
+Environment=AllowedHosts=podorozi.online
+Environment=ReverseProxy__KnownProxies__0=127.0.0.1
+Environment=DataProtection__RequirePersistentKeys=true
+Environment=DataProtection__KeysPath=/var/lib/podorozi/keys
+Environment=DOTNET_EnableDiagnostics=0
+ExecStartPre=/usr/bin/test -f /opt/podorozi/api/PoDorozi.Api.dll
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+KillSignal=SIGINT
+UMask=0077
+StateDirectory=podorozi
+StateDirectoryMode=0700
+ReadWritePaths=/var/lib/podorozi
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+AmbientCapabilities=
+# Do not enable MemoryDenyWriteExecute: the .NET JIT needs executable memory.
+MemoryHigh=640M
+MemoryMax=768M
+MemorySwapMax=0
+CPUQuota=75%
+TasksMax=128
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=podorozi
+
+[Install]
+WantedBy=multi-user.target

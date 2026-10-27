@@ -15,6 +15,8 @@ export default defineConfig(({ command, mode, isPreview }) => {
   const env = loadEnv(mode, process.cwd(), ['API_PROXY_TARGET', 'DEV_TUNNEL_HOST']);
   const development = command === 'serve' && mode === 'development' && !isPreview;
   return {
+    // The release script supplies only reviewed public values, ignoring local dotenv files.
+    envDir: command === 'build' && process.env.PODOROZI_PRODUCTION_BUILD === '1' ? false : undefined,
     plugins: [react(), tailwindcss()],
     server: {
       host: '127.0.0.1', port: 5173, strictPort: true,

@@ -1,5 +1,7 @@
 # ПоДорозі · Sprint 3
 
+Production on Ubuntu 24.04: [native systemd/Nginx deployment for podorozi.online](docs/production-ubuntu.md), including Windows publish/upload commands, protected configuration, reviewed PostgreSQL migrations, backup and code rollback. Existing Docker/tunnel recipes remain alternatives, not prerequisites for this deployment.
+
 Спільні поїздки Львовом і поруч. React + TypeScript + Vite, ASP.NET Core **.NET 10**, EF Core 10 / Npgsql, PostgreSQL. The existing solution and all four original project names are preserved; the test project is added to that solution.
 
 Latest iteration: [road routes, active trips and foreground location](docs/road-mobility.md), with [resource-limited OSRM setup and verification status](docs/osrm-operations.md). Real container/graph acceptance is still pending. Previous iteration: [functional account deletion](docs/account-deletion.md). Confirmed, cancellable requests are processed transactionally by a worker or an authorized administrator. Previous iteration: [focused UX simplification](docs/ux-simplification.md); earlier [navigation and Inbox](docs/navigation-inbox.md).

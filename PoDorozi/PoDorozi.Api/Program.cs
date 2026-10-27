@@ -12,6 +12,13 @@ using PoDorozi.Infrastructure;
 using PoDorozi.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
+// A read-only, one-shot operator check: no web listener, workers or migrations start.
+if (builder.Configuration.GetValue<bool>("DeploymentCheck"))
+{
+    Environment.ExitCode = await DeploymentPreflight.Run(builder.Configuration);
+    return;
+}
+builder.Services.AddPersistentDataProtection(builder.Configuration);
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
