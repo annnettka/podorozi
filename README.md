@@ -2,9 +2,12 @@
 
 Спільні поїздки Львовом і поруч. React + TypeScript + Vite, ASP.NET Core **.NET 10**, EF Core 10 / Npgsql, PostgreSQL. The existing solution and all four original project names are preserved; the test project is added to that solution.
 
-Latest iteration: [District discovery, owned vehicles, bookings, offers, messaging and notification outbox](docs/sprint-3.md). Includes Windows launch commands, Telegram configuration, API contracts, limitations and QA.
+Latest iteration: [Navigation, unified Inbox, unread badges, journeys and search-to-request flow](docs/navigation-inbox.md). Previous business workflows and Telegram setup: [Sprint 3](docs/sprint-3.md).
 
 ## Implemented
+
+- Search / Trips / Inbox / Profile navigation, persisted unread notifications and independent actionable decisions.
+- Unified upcoming/pending/history journeys, next-trip access and search prefill into an explicitly published passenger request.
 
 - Six persistent district preferences and role-aware server-side discovery/search.
 - Owned vehicle management, atomic bookings and driver-to-passenger offers.

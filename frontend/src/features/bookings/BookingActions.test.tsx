@@ -17,12 +17,12 @@ it('creates a pending request only after server success, retaining the server st
   const book = vi.spyOn(api, 'book').mockImplementation(async () => { mine.mockResolvedValue(booking); return booking; });
   setup(<TripBooking trip={trip} />); await screen.findByRole('button', { name: 'Запросити місця' }); const user = userEvent.setup();
   await user.type(screen.getByLabelText(/Повідомлення водію/), 'Біля входу'); await user.click(screen.getByRole('button', { name: 'Запросити місця' }));
-  expect(await screen.findByText('Очікує рішення водія')).toBeTruthy(); expect(screen.queryByText('Місця підтверджено')).toBeNull();
+  expect(await screen.findByText('Очікує підтвердження')).toBeTruthy(); expect(screen.queryByText('Підтверджено')).toBeNull();
   expect(book).toHaveBeenCalledWith('trip', expect.objectContaining({ seats: 1, message: 'Біля входу', submissionKey: expect.any(String) }));
 });
 it('shows overbooking conflict without claiming success', async () => {
   vi.spyOn(api, 'myBooking').mockResolvedValue(null); vi.spyOn(api, 'book').mockRejectedValue(new ApiError(409, 'Місць уже немає.')); setup(<TripBooking trip={trip} />);
-  await userEvent.click(await screen.findByRole('button', { name: 'Запросити місця' })); expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Місць уже немає.'); expect(screen.queryByText('Місця підтверджено')).toBeNull();
+  await userEvent.click(await screen.findByRole('button', { name: 'Запросити місця' })); expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Місць уже немає.'); expect(screen.queryByText('Підтверджено')).toBeNull();
 });
 it('lets the driver confirm a pending request through the server', async () => {
   actor.id = 'driver'; const action = vi.spyOn(api, 'bookingAction').mockResolvedValue({} as Booking);

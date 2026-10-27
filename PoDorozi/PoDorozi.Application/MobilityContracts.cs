@@ -12,9 +12,9 @@ public sealed record OwnedVehicleDto(Guid Id, string Make, string Model, string?
     int PassengerSeats, bool Archived, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
 public sealed record PublicProfileDto(Guid Id, string DisplayName, string? PhotoUrl, string? ContactUrl, IReadOnlyList<VehicleDto> Vehicles, bool Blocked);
 public sealed record BookingInput(int Seats, string? Message, Guid SubmissionKey);
-public sealed record BookingDto(Guid Id, TripDto Trip, PublicDriverDto Passenger, int Seats, string? Message, string Status, DateTimeOffset CreatedAt);
+public sealed record BookingDto(Guid Id, TripDto Trip, PublicDriverDto Passenger, int Seats, string? Message, string Status, DateTimeOffset CreatedAt, DateTimeOffset? ObservedAt = null);
 public sealed record OfferInput(Guid TripId, string? Message);
-public sealed record OfferDto(Guid Id, Guid RideRequestId, TripDto Trip, PublicDriverDto Passenger, int Seats, string? Message, string Status, Guid? BookingId);
+public sealed record OfferDto(Guid Id, Guid RideRequestId, TripDto Trip, PublicDriverDto Passenger, int Seats, string? Message, string Status, Guid? BookingId, DateTimeOffset? ObservedAt = null);
 public sealed record ConversationInput(Guid TripId, Guid PassengerId);
 public sealed record ConversationDto(Guid Id, Guid TripId, PublicDriverDto Other, DateTimeOffset CreatedAt);
 public sealed record MessageInput(string Text, Guid SubmissionKey);

@@ -42,9 +42,10 @@ public sealed class BookingService(AppDbContext db, ITripRepository trips, TimeP
     }
     public async Task<BookingDto> Find(Guid user, Guid id, CancellationToken ct)
     {
+        var observedAt = Now;
         var b = await db.Bookings.AsNoTracking().SingleOrDefaultAsync(b => b.Id == id && (b.PassengerId == user || b.Trip.DriverId == user), ct)
             ?? throw new OperationException(404, "Бронювання не знайдено.");
-        return await Dto(b, ct);
+        return (await Dto(b, ct)) with { ObservedAt = observedAt };
     }
     public async Task<BookingDto?> ForTrip(Guid user, Guid trip, CancellationToken ct)
     {
@@ -148,8 +149,9 @@ public sealed class BookingService(AppDbContext db, ITripRepository trips, TimeP
     }
     public async Task<OfferDto> FindOffer(Guid user, Guid id, CancellationToken ct)
     {
+        var observedAt = Now;
         var offer = await db.TripOffers.AsNoTracking().SingleOrDefaultAsync(o => o.Id == id && (o.Trip.DriverId == user || o.RideRequest.PassengerId == user), ct)
             ?? throw new OperationException(404, "Пропозицію не знайдено.");
-        return await Dto(offer, ct);
+        return (await Dto(offer, ct)) with { ObservedAt = observedAt };
     }
 }

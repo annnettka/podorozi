@@ -1,3 +1,4 @@
+import { StatusBadge } from '../../components/ui/StatusBadge';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
@@ -6,12 +7,11 @@ import type { Booking, Trip } from '../../shared/types';
 import { useAuth } from '../auth/AuthProvider';
 import { AuthGate, ErrorState, Loading } from '../../components/ui/Primitives';
 
-export const bookingStatus = { Pending: 'Очікує рішення водія', Confirmed: 'Місця підтверджено', Rejected: 'Відхилено', Cancelled: 'Скасовано' };
 export function BookingActions({ booking }: { booking: Booking }) {
   const { user } = useAuth(); const cache = useQueryClient(); const [confirm, setConfirm] = useState(false);
   const action = useMutation({ mutationFn: (value: string) => api.bookingAction(booking.id, value), onSuccess: async () => { setConfirm(false); await cache.invalidateQueries(); } });
   const active = Date.parse(booking.trip.departureAt) > Date.now() && booking.trip.status === 'Published';
-  return <div className="booking-actions"><p className={`status-pill status-${booking.status}`} role="status">{bookingStatus[booking.status]}</p><p>{booking.seats} місць · {booking.trip.pricePerSeat ? `${booking.trip.pricePerSeat} грн / місце` : 'Без внеску'}</p>
+  return <div className="booking-actions"><StatusBadge status={booking.status} /><p>{booking.seats} місць · {booking.trip.pricePerSeat ? `${booking.trip.pricePerSeat} грн / місце` : 'Без внеску'}</p>
     {booking.message && <p className="message-text">{booking.message}</p>}
     {active && booking.status === 'Pending' && booking.trip.driver.id === user?.id && <div className="action-row"><button className="button primary" disabled={action.isPending} onClick={() => action.mutate('confirm')}>Підтвердити місця</button><button className="button secondary" disabled={action.isPending} onClick={() => action.mutate('reject')}>Відхилити</button></div>}
     {active && ['Pending', 'Confirmed'].includes(booking.status) && <button className="text-button" disabled={action.isPending} onClick={() => setConfirm(true)}>Скасувати бронювання</button>}
@@ -34,5 +34,5 @@ export function TripBooking({ trip }: { trip: Trip }) {
   const { user } = useAuth(); const cache = useQueryClient(); const [confirm, setConfirm] = useState(false);
   const cancel = useMutation({ mutationFn: () => api.cancelTrip(trip.id), onSuccess: async () => { setConfirm(false); await cache.invalidateQueries(); } });
   if (user?.id !== trip.driver.id) return <AuthGate><PassengerBooking trip={trip} /></AuthGate>;
-  return <><Link className="button primary" to="/bookings">Запити пасажирів</Link>{trip.status === 'Published' && Date.parse(trip.departureAt) > Date.now() && <button className="text-button" onClick={() => setConfirm(true)}>Скасувати поїздку</button>}{confirm && <div className="notice"><p>Скасувати поїздку? Усі учасники отримають сповіщення.</p><button className="button secondary" disabled={cancel.isPending} onClick={() => cancel.mutate()}>Так, скасувати</button><button className="text-button" onClick={() => setConfirm(false)}>Залишити</button></div>}{cancel.isError && <p className="form-error" role="alert">{cancel.error.message}</p>}</>;
+  return <><Link className="button primary" to={`/inbox?trip=${trip.id}`}>Запити пасажирів</Link>{trip.status === 'Published' && Date.parse(trip.departureAt) > Date.now() && <button className="text-button" onClick={() => setConfirm(true)}>Скасувати поїздку</button>}{confirm && <div className="notice"><p>Скасувати поїздку? Усі учасники отримають сповіщення.</p><button className="button secondary" disabled={cancel.isPending} onClick={() => cancel.mutate()}>Так, скасувати</button><button className="text-button" onClick={() => setConfirm(false)}>Залишити</button></div>}{cancel.isError && <p className="form-error" role="alert">{cancel.error.message}</p>}</>;
 }

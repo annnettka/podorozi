@@ -31,11 +31,13 @@ export function telegramPlatform(): Platform | null {
           root.style.setProperty(`--tg-safe-${edge}`, `${inset}px`);
         }
         root.dataset.keyboard = String(window.visualViewport ? window.innerHeight - window.visualViewport.height > 150 : false);
+      const viewport = window.visualViewport;
+      document.documentElement.style.setProperty('--keyboard-inset', `${document.documentElement.dataset.keyboard === 'true' && viewport ? Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop) : 0}px`);
       };
       const events = ['viewportChanged', 'safeAreaChanged', 'contentSafeAreaChanged'];
       events.forEach(e => app.onEvent(e, update)); app.onEvent('themeChanged', chrome);
-      window.visualViewport?.addEventListener('resize', update); chrome(); update();
-      return () => { events.forEach(e => app.offEvent(e, update)); app.offEvent('themeChanged', chrome); window.visualViewport?.removeEventListener('resize', update); };
+      window.visualViewport?.addEventListener('resize', update); window.visualViewport?.addEventListener('scroll', update); chrome(); update();
+      return () => { events.forEach(e => app.offEvent(e, update)); app.offEvent('themeChanged', chrome); window.visualViewport?.removeEventListener('resize', update); window.visualViewport?.removeEventListener('scroll', update); };
     },
     setBackHandler(handler) {
       if (!handler) { app.BackButton.hide(); return () => {}; }

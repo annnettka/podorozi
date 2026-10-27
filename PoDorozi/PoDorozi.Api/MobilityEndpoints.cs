@@ -9,6 +9,13 @@ public static class MobilityEndpoints
     {
         api.MapGet("/districts", () => Districts.All);
         var member = api.MapGroup("").RequireAuthorization().RequireRateLimiting("mobility");
+        member.MapGet("/inbox/summary", async (IInboxService svc, ClaimsPrincipal u, CancellationToken ct) => await svc.Summary(CurrentUser.Id(u), ct));
+        member.MapGet("/inbox", async (string? filter, int? page, Guid? trip, IInboxService svc, ClaimsPrincipal u, CancellationToken ct) => await svc.List(CurrentUser.Id(u), filter ?? "attention", page ?? 1, trip, ct));
+        member.MapPost("/inbox/read", async (InboxReadInput input, IInboxService svc, ClaimsPrincipal u, CancellationToken ct) => { await svc.Read(CurrentUser.Id(u), input, ct); return Results.NoContent(); });
+        member.MapGet("/users/me/journeys", async (string? view, int? page, IInboxService svc, ClaimsPrincipal u, CancellationToken ct) => await svc.Journeys(CurrentUser.Id(u), view ?? "upcoming", page ?? 1, ct));
+        member.MapGet("/users/me/next-trip", async (IInboxService svc, ClaimsPrincipal u, CancellationToken ct) => {
+            var next = await svc.NextTrip(CurrentUser.Id(u), ct); return next is null ? (IResult)Results.Text("null", "application/json") : Results.Ok(next);
+        });
         member.MapPut("/users/me/preferences", async (PreferencesInput input, IProfileVehicles svc, ClaimsPrincipal u, CancellationToken ct) => await svc.Preferences(CurrentUser.Id(u), input, ct));
         member.MapGet("/users/{id:guid}/public", async (Guid id, IProfileVehicles svc, ClaimsPrincipal u, CancellationToken ct) => await svc.PublicProfile(CurrentUser.Id(u), id, ct));
         member.MapPut("/users/{id:guid}/block", async (Guid id, BlockInput input, IProfileVehicles svc, ClaimsPrincipal u, CancellationToken ct) => { await svc.Block(CurrentUser.Id(u), id, input.Blocked, ct); return Results.NoContent(); });

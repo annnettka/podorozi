@@ -1,8 +1,10 @@
+import { NoSearchResults } from './NoSearchResults';
+import type { SearchDraft } from '../../shared/searchDraft';
 import { districts } from '../../shared/districts';
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useState, useEffect } from 'react';
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../../services/api';
 import { useAuth } from '../auth/AuthProvider';
 import type { TripFilters } from '../../shared/types';
@@ -14,14 +16,16 @@ import { PreferencesPanel } from '../profile/PreferencesPanel';
 type Role = 'passenger' | 'driver';
 const Context = createContext<{ role: Role; setRole(role: Role): void }>({ role: 'passenger', setRole() {} });
 export function DiscoveryProvider({ children }: { children: ReactNode }) {
+  const [params] = useSearchParams();
   const [role, set] = useState<Role>(() => { try { return localStorage.getItem('podorozi-context') === 'driver' ? 'driver' : 'passenger'; } catch { return 'passenger'; } });
+  useEffect(() => { if (params.get('role') === 'driver') { set('driver'); try { localStorage.setItem('podorozi-context', 'driver'); } catch { /* Optional storage. */ } } }, [params.get('role')]);
   return <Context.Provider value={{ role, setRole: value => { set(value); try { localStorage.setItem('podorozi-context', value); } catch { /* Storage is optional. */ } } }}>{children}</Context.Provider>;
 }
 export function RoleSwitch() {
   const { role, setRole } = useContext(Context);
   return <div className="tabs role-switch" aria-label="Ваш контекст">{([['passenger', 'Я пасажир'], ['driver', 'Я водій']] as const).map(([id, name]) => <button key={id} type="button" aria-pressed={role === id} className={role === id ? 'active' : ''} onClick={() => setRole(id)}>{name}</button>)}</div>;
 }
-export function Discovery({ filters }: { filters: TripFilters }) {
+export function Discovery({ filters, draft, changeSearch }: { filters: TripFilters; draft?: SearchDraft; changeSearch?(): void }) {
   const { role } = useContext(Context); const { user } = useAuth();
   const [scope, setScope] = useState<string | null>(null); const [search, setSearch] = useState(''); const [applied, setApplied] = useState('');
   const [page, setPage] = useState(1); const [settings, setSettings] = useState(false);
@@ -44,7 +48,7 @@ export function Discovery({ filters }: { filters: TripFilters }) {
     {settings && <PreferencesPanel districtOnly />}</div>
     {result.isPending ? <div className="discovery-skeleton" role="status" aria-label="Завантажуємо результати"><div /><div /><div /></div> : result.isError ? <ErrorState error={result.error} retry={() => void result.refetch()} /> : <>
       <p className="results-count" aria-live="polite">Знайдено: {result.data?.totalCount ?? 0}</p>
-      {!result.data?.items.length ? <EmptyState title="Тут ще є місце для ваших планів" description="Спробуйте «Усі», інший район або змініть пошук."><Link className="button primary" to={role === 'passenger' ? '/requests/new' : '/create-trip'}>{role === 'passenger' ? 'Шукаю попутку' : 'Опублікувати поїздку'}</Link></EmptyState>
+      {!result.data?.items.length ? role === 'passenger' ? <NoSearchResults draft={draft ?? { from: filters.fromLocationId ?? '', to: filters.toLocationId ?? '', date: '', time: '', seats: filters.minSeats ?? 1, comment: '' }} changeSearch={changeSearch} /> : <EmptyState title="Тут ще є місце для ваших планів" description="Спробуйте «Усі», інший район або змініть пошук."><Link className="button primary" to="/create-trip">Опублікувати поїздку</Link></EmptyState>
         : role === 'passenger' ? <div className="trip-grid">{trips.data?.items.map(t => <TripCard key={t.id} trip={t} />)}</div> : <div className="request-grid">{requests.data?.items.map(r => <RequestCard key={r.id} request={r} />)}</div>}
       {!!result.data?.items.length && <div className="pagination"><span>Сторінка {page}</span><div><button className="button secondary small" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>Назад</button><button className="button secondary small" disabled={page * result.data.pageSize >= result.data.totalCount} onClick={() => setPage(p => p + 1)}>Далі</button></div></div>}</>}
   </>;

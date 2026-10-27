@@ -1,3 +1,4 @@
+import { ViewedInbox } from '../features/inbox/ViewedInbox';
 import { BookingsPanel } from '../features/bookings/BookingsPanel';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
@@ -13,6 +14,6 @@ function Details() {
   const { user } = useAuth();
   if (q.isPending) return <Loading />; if (q.isError) return <ErrorState error={q.error} retry={() => void q.refetch()} />;
   const b = q.data; const other = b.trip.driver.id === user?.id ? b.passenger : b.trip.driver;
-  return <section className="mobility-card"><h1>{b.trip.from.name} → {b.trip.to.name}</h1><p>{tripDate(b.trip.departureAt)} · {tripTime(b.trip.departureAt)}</p><Link className="text-button" to={`/trips/${b.trip.id}`}>Маршрут, карта й авто →</Link><p>Залишилося вільних місць: {b.trip.seats}</p>{b.trip.vehicle && <p>Авто: {b.trip.vehicle.make} {b.trip.vehicle.model}{b.trip.vehicle.color ? ` · ${b.trip.vehicle.color}` : ''}{b.trip.vehicle.year ? ` · ${b.trip.vehicle.year}` : ''}</p>}<BookingActions booking={b} /><h2>Учасник поїздки</h2><PublicProfileLink person={other} tripId={b.trip.id} passengerId={b.passenger.id} /><p className="field-hint">Відкрийте профіль, щоб написати в Telegram або у внутрішній розмові.</p></section>;
+  return <section className="mobility-card"><ViewedInbox target={`booking_${b.id}`} observedAt={b.observedAt} /><h1>{b.trip.from.name} → {b.trip.to.name}</h1><p>{tripDate(b.trip.departureAt)} · {tripTime(b.trip.departureAt)}</p><Link className="text-button" to={`/trips/${b.trip.id}`}>Маршрут, карта й авто →</Link><p>Залишилося вільних місць: {b.trip.seats}</p>{b.trip.vehicle && <p>Авто: {b.trip.vehicle.make} {b.trip.vehicle.model}{b.trip.vehicle.color ? ` · ${b.trip.vehicle.color}` : ''}{b.trip.vehicle.year ? ` · ${b.trip.vehicle.year}` : ''}</p>}<BookingActions booking={b} /><h2>Учасник поїздки</h2><PublicProfileLink person={other} tripId={b.trip.id} passengerId={b.passenger.id} /><p className="field-hint">Відкрийте профіль, щоб написати в Telegram або у внутрішній розмові.</p></section>;
 }
 export function BookingDetailsPage() { return <AuthGate><Details /></AuthGate>; }

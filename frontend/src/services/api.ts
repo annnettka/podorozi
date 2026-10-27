@@ -1,4 +1,4 @@
-import type { Booking, Offer, Conversation, Message, Notification, OwnedVehicle, VehicleInput, PreferencesInput, PublicProfile, CreateTrip, CreateRideRequest, RideRequest, Location, Page, Profile, Trip, TripFilters } from '../shared/types';
+import type { InboxItem, InboxSummary, Journey, Booking, Offer, Conversation, Message, Notification, OwnedVehicle, VehicleInput, PreferencesInput, PublicProfile, CreateTrip, CreateRideRequest, RideRequest, Location, Page, Profile, Trip, TripFilters } from '../shared/types';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public errors?: Record<string, string[]>, public code?: string) { super(message); }
@@ -24,6 +24,11 @@ function query(filters: TripFilters) {
   return params.toString();
 }
 export const api = {
+  inboxSummary: (signal?: AbortSignal) => request<InboxSummary>('/inbox/summary', { signal }),
+  inbox: (filter: 'attention' | 'all', page = 1, trip?: string, signal?: AbortSignal) => request<Page<InboxItem>>(`/inbox?filter=${filter}&page=${page}${trip ? '&trip=' + encodeURIComponent(trip) : ''}`, { signal }),
+  readInbox: (target: string, seenThrough: string) => request<void>('/inbox/read', { method: 'POST', body: JSON.stringify({ target, seenThrough }) }),
+  journeys: (view: string, page = 1, signal?: AbortSignal) => request<Page<Journey>>(`/users/me/journeys?view=${encodeURIComponent(view)}&page=${page}`, { signal }),
+  nextTrip: (signal?: AbortSignal) => request<Journey | null>('/users/me/next-trip', { signal }),
   preferences: (input: PreferencesInput) => request<Profile>('/users/me/preferences', { method: 'PUT', body: JSON.stringify(input) }),
   publicProfile: (id: string) => request<PublicProfile>(`/users/${encodeURIComponent(id)}/public`),
   block: (id: string, blocked: boolean) => request<void>(`/users/${encodeURIComponent(id)}/block`, { method: 'PUT', body: JSON.stringify({ blocked }) }),

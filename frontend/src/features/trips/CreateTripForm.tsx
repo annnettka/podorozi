@@ -8,7 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LocationSelect, useLocations } from '../locations/LocationSelect';
 import { kyivLocalToUtc, kyivToday } from '../../shared/dates';
 import { api, ApiError } from '../../services/api';
-import { ErrorState } from '../../components/ui/Primitives';
+import { ErrorState, Loading } from '../../components/ui/Primitives';
 import { RouteMapContext } from '../locations/RouteMapContext';
 import type { GeoPoint } from '../../shared/types';
 
@@ -49,6 +49,7 @@ export function CreateTripForm() {
   });
   const error = (field: keyof Values) => errors[field] ? <span id={`${field}-error`} className="field-error" role="alert">{errors[field]?.message}</span> : null;
   const a11y = (field: keyof Values) => ({ 'aria-invalid': Boolean(errors[field]), 'aria-describedby': errors[field] ? `${field}-error` : undefined });
+  if (!locations.data) return locations.isPending ? <Loading label='Готуємо форму маршруту…' /> : <ErrorState error={locations.error!} retry={() => void locations.refetch()} />;
   return <div className="create-grid"><form className="create-form" onSubmit={submit} noValidate><fieldset disabled={isSubmitting}><div className="form-section-heading"><span>01</span><h2>Ваш маршрут</h2></div><div className="form-fields"><label htmlFor="fromLocationId">Звідки їдете<LocationSelect id="fromLocationId" placeholder="Оберіть місце відправлення" {...register('fromLocationId')} {...a11y('fromLocationId')} />{error('fromLocationId')}</label><label htmlFor="toLocationId">Куди прямуєте<LocationSelect id="toLocationId" placeholder="Оберіть місце прибуття" {...register('toLocationId')} {...a11y('toLocationId')} />{error('toLocationId')}</label></div>{locations.isError && <ErrorState error={locations.error} retry={() => void locations.refetch()} />}
     <RouteMapContext from={locations.data?.find(l => l.id === fromId)} to={locations.data?.find(l => l.id === toId)} fromPoint={fromPoint} toPoint={toPoint} onFromPoint={setFromPoint} onToPoint={setToPoint} />
     <div className="form-fields two-columns"><label htmlFor="date">Дата виїзду<input id="date" type="date" min={kyivToday()} {...register('date')} {...a11y('date')} />{error('date')}</label><label htmlFor="time">Час виїзду<input id="time" type="time" {...register('time')} {...a11y('time')} />{error('time')}</label></div><p className="field-hint">Увесь час — за Києвом (Europe/Kyiv).</p>

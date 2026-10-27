@@ -27,6 +27,7 @@ public static class DependencyInjection
         services.AddScoped<IProfileVehicles, ProfileVehicles>();
         services.AddScoped<IBookingService, BookingService>();
         services.AddScoped<ICommunicationService, CommunicationService>();
+        services.AddScoped<IInboxService, InboxService>();
         services.AddHttpClient<TelegramDelivery>(c => c.Timeout = TimeSpan.FromSeconds(10)).RemoveAllLoggers();
         services.AddHostedService<NotificationWorker>();
         return services;

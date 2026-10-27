@@ -70,3 +70,8 @@ Sprint 3 adds booking and vehicle-management APIs. Document identity verificatio
 ## Sprint 3
 
 See [Sprint 3](sprint-3.md) for district classification, vehicle ownership, booking row-lock protocol, offers, participant-only conversations and persistent Telegram notification outbox. Booking confirmations and offer acceptance lock the same Trip row before checking confirmed seat sums. Notifications commit with business events; Telegram delivery runs independently. No new project or solution was introduced.
+
+
+## Navigation and Inbox
+
+[Current navigation/inbox implementation](navigation-inbox.md) adds user-owned SQL projections over existing bookings, offers, conversations and notifications. Summary is one aggregate query; a paged inbox needs two queries without per-item entity loading. ReadAt persists in the existing Notifications table, bounded by a detail response timestamp. Unread events and pending decisions are counted independently. Journeys unify owned driver trips and passenger bookings without changing their business transitions. No schema migration is needed.

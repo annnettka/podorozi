@@ -13,7 +13,7 @@ public sealed record ProfileDto(Guid Id, string DisplayName, string? Username, s
     DateTimeOffset CreatedAt, bool TelegramLinked, string? TelegramUserId = null, string? PreferredDistrict = null, bool AllowTelegramContact = false, bool NotificationsEnabled = false);
 public sealed record TripDto(Guid Id, LocationDto From, LocationDto To, DateTimeOffset DepartureAt,
     int Seats, decimal PricePerSeat, string? Notes, string Status, PublicDriverDto Driver, VehicleDto? Vehicle);
-public sealed record PageDto<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalCount);
+public sealed record PageDto<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalCount, DateTimeOffset? ObservedAt = null);
 public sealed record CreateTripRequest(Guid FromLocationId, Guid ToLocationId, DateTimeOffset DepartureAt,
     int Seats, decimal PricePerSeat, string? Notes, Guid? VehicleId, GeoPointDto? FromPoint = null, GeoPointDto? ToPoint = null);
 public sealed record TripFilter(Guid? FromLocationId = null, Guid? ToLocationId = null,

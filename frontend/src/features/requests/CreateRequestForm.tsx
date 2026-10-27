@@ -1,16 +1,18 @@
+import { draftFromParams } from '../../shared/searchDraft';
+import type { SearchDraft } from '../../shared/searchDraft';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { ArrowRight, MessageSquareText } from 'lucide-react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { LocationSelect, useLocations } from '../locations/LocationSelect';
 import { RouteMapContext } from '../locations/RouteMapContext';
 import { kyivLocalToUtc, kyivToday } from '../../shared/dates';
 import { api, ApiError } from '../../services/api';
 import type { GeoPoint } from '../../shared/types';
-import { ErrorState } from '../../components/ui/Primitives';
+import { ErrorState, Loading } from '../../components/ui/Primitives';
 
 const schema = z.object({
   fromLocationId: z.string().min(1, 'Оберіть звідки ви їдете.'), toLocationId: z.string().min(1, 'Оберіть куди ви їдете.'),
@@ -28,10 +30,10 @@ const schema = z.object({
 });
 type Values = z.infer<typeof schema>;
 export function CreateRequestForm() {
-  const [params] = useSearchParams(); const locations = useLocations(); const navigate = useNavigate(); const cache = useQueryClient();
+  const [params] = useSearchParams(); const location = useLocation(); const draft = draftFromParams(params); const carried = location.state?.searchDraft as Partial<SearchDraft> | undefined; const locations = useLocations(); const navigate = useNavigate(); const cache = useQueryClient();
   const [fromPoint, setFromPoint] = useState<GeoPoint>(); const [toPoint, setToPoint] = useState<GeoPoint>(); const [failure, setFailure] = useState('');
   const { register, watch, handleSubmit, setError, setValue, formState: { errors, isSubmitting } } = useForm<Values>({ resolver: zodResolver(schema), defaultValues: {
-    fromLocationId: params.get('from') ?? '', toLocationId: params.get('to') ?? '', date: params.get('date') || kyivToday(), time: params.get('time') || '', seats: 1, mode: 'free', pricePerSeat: 0, comment: '',
+    fromLocationId: draft.from, toLocationId: draft.to, date: draft.date || kyivToday(), time: draft.time, seats: draft.seats, mode: 'free', pricePerSeat: 0, comment: typeof carried?.comment === 'string' ? carried.comment : '',
   } });
   const [fromId, toId, mode, comment] = watch(['fromLocationId', 'toLocationId', 'mode', 'comment']);
   useEffect(() => setFromPoint(undefined), [fromId]); useEffect(() => setToPoint(undefined), [toId]);
@@ -49,6 +51,7 @@ export function CreateRequestForm() {
       if (e instanceof ApiError && e.errors) Object.entries(e.errors).forEach(([key, value]) => { const field = key === 'departureAt' ? 'time' : key; if (field in schema.shape) setError(field as keyof Values, { message: value.join(' ') }); });
     }
   });
+  if (!locations.data) return locations.isPending ? <Loading label='Готуємо форму маршруту…' /> : <ErrorState error={locations.error!} retry={() => void locations.refetch()} />;
   return <div className="create-grid"><form className="create-form request-form" onSubmit={submit} noValidate><fieldset disabled={isSubmitting}>
     <div className="form-section-heading"><span>01</span><h2>Куди вам по дорозі?</h2></div>
     <div className="form-fields"><label htmlFor="request-from">Звідки<LocationSelect id="request-from" placeholder="Місце відправлення" {...register('fromLocationId')} {...a11y('fromLocationId')} />{error('fromLocationId')}</label><label htmlFor="request-to">Куди<LocationSelect id="request-to" placeholder="Місце прибуття" {...register('toLocationId')} {...a11y('toLocationId')} />{error('toLocationId')}</label></div>
@@ -60,5 +63,5 @@ export function CreateRequestForm() {
     {mode === 'fixed' && <label className="standalone-field" htmlFor="request-price">Внесок за місце, грн<input id="request-price" type="number" step="0.01" min="0.01" max="5000" inputMode="decimal" {...register('pricePerSeat', { valueAsNumber: true })} {...a11y('pricePerSeat')} />{error('pricePerSeat')}</label>}
     <div className="form-section-heading"><span>03</span><h2>Коментар</h2><small>Необов’язково</small></div><label className="standalone-field" htmlFor="request-comment">Уточнення для водія<textarea id="request-comment" rows={4} maxLength={300} placeholder="Я на Науковій біля Гелікону, було б добре щоб водій під’їхав ближче до входу." {...register('comment')} {...a11y('comment')} />{error('comment')}</label><p className="field-hint comment-count">{comment.length}/300 · Місце зустрічі, багаж або інші побажання.</p>
     {failure && <div className="error-state" role="alert">{failure}</div>}<button className="button primary publish-button" disabled={isSubmitting || !locations.data} type="submit">{isSubmitting ? 'Публікуємо…' : 'Опублікувати запит'}<ArrowRight size={18} /></button><p className="form-bottom-note">Маршрут, точки й коментар побачать інші авторизовані учасники. Не додавайте приватних даних.</p>
-    </fieldset></form><aside className="create-aside"><p className="eyebrow">ВИ ШУКАЄТЕ ПОПУТКУ</p><h2>Ваші плани.<br /><span>Чийсь звичний<br />маршрут.</span></h2><p>Опишіть напрямок і важливі деталі. Водії зможуть переглянути ваш запит у розділі «Для водіїв».</p><div className="aside-info"><MessageSquareText size={22} /><p>Невеликий коментар допоможе зрозуміти, де вам зручніше зустрітися. Бронювання й обмін повідомленнями ще розробляються.</p></div></aside></div>;
+    </fieldset></form><aside className="create-aside"><p className="eyebrow">ВИ ШУКАЄТЕ ПОПУТКУ</p><h2>Ваші плани.<br /><span>Чийсь звичний<br />маршрут.</span></h2><p>Опишіть напрямок і важливі деталі. Водії зможуть переглянути ваш запит у пошуку, обравши «Я водій».</p><div className="aside-info"><MessageSquareText size={22} /><p>Невеликий коментар допоможе зрозуміти, де вам зручніше зустрітися. Після пропозиції водія ви зможете погодити поїздку й написати одне одному.</p></div></aside></div>;
 }

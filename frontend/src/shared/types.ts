@@ -7,7 +7,7 @@ export interface Trip {
   driver: { id: string; displayName: string; photoUrl: string | null };
   vehicle: { make: string; model: string; color: string | null; year?: number | null } | null;
 }
-export interface Page<T> { items: T[]; page: number; pageSize: number; totalCount: number }
+export interface Page<T> { items: T[]; page: number; pageSize: number; totalCount: number; observedAt?: string | null }
 export interface TripFilters { fromLocationId?: string; toLocationId?: string; departureFrom?: string; departureTo?: string; freeOnly?: boolean; minSeats?: number; page?: number; period?: 'active' | 'past'; originDistrict?: string; search?: string; scope?: string; includeFull?: boolean }
 export interface CreateTrip { fromLocationId: string; toLocationId: string; departureAt: string; seats: number; pricePerSeat: number; notes?: string; vehicleId?: string; fromPoint?: GeoPoint; toPoint?: GeoPoint }
 export interface CreateRideRequest { fromLocationId: string; toLocationId: string; departureAt: string; seats: number; pricePerSeat: number; comment?: string; fromPoint?: GeoPoint; toPoint?: GeoPoint }
@@ -17,8 +17,12 @@ export interface VehicleInput { make: string; model: string; color: string | nul
 export interface OwnedVehicle extends VehicleInput { id: string; archived: boolean; createdAt: string; updatedAt: string }
 export interface PreferencesInput { preferredDistrict: string | null; allowTelegramContact: boolean; notificationsEnabled: boolean }
 export interface PublicProfile { id: string; displayName: string; photoUrl: string | null; contactUrl: string | null; vehicles: NonNullable<Trip['vehicle']>[]; blocked: boolean }
-export interface Booking { id: string; trip: Trip; passenger: Trip['driver']; seats: number; message: string | null; status: 'Pending' | 'Confirmed' | 'Rejected' | 'Cancelled'; createdAt: string }
-export interface Offer { id: string; rideRequestId: string; trip: Trip; passenger: Trip['driver']; seats: number; message: string | null; status: 'Pending' | 'Accepted' | 'Rejected' | 'Cancelled'; bookingId: string | null }
+export interface Booking { id: string; trip: Trip; passenger: Trip['driver']; seats: number; message: string | null; status: 'Pending' | 'Confirmed' | 'Rejected' | 'Cancelled'; createdAt: string; observedAt?: string | null }
+export interface Offer { id: string; rideRequestId: string; trip: Trip; passenger: Trip['driver']; seats: number; message: string | null; status: 'Pending' | 'Accepted' | 'Rejected' | 'Cancelled'; bookingId: string | null; observedAt?: string | null }
 export interface Conversation { id: string; tripId: string; other: Trip['driver']; createdAt: string }
 export interface Message { id: string; senderId: string; text: string; createdAt: string }
 export interface Notification { id: string; text: string; target: string; createdAt: string; readAt: string | null }
+
+export interface InboxSummary { unreadCount: number; actionableCount: number }
+export interface InboxItem { target: string; kind: 'booking' | 'offer' | 'conversation' | 'notification'; tripId: string | null; title: string; preview: string; person: string; status: string; updatedAt: string; departureAt: string | null; unreadCount: number; actionable: boolean }
+export interface Journey { tripId: string; bookingId: string | null; isDriver: boolean; from: string; to: string; person: string; departureAt: string; status: string; seats: number; canMessage: boolean }

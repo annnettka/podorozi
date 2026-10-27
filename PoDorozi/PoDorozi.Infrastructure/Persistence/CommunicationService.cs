@@ -33,9 +33,10 @@ public sealed class CommunicationService(AppDbContext db, TimeProvider clock) : 
     }
     public async Task<PageDto<MessageDto>> Messages(Guid user, Guid conversation, int page, CancellationToken ct)
     {
+        var observedAt = clock.GetUtcNow();
         MobilityRules.Page(page); await Allowed(user, conversation, ct); var q = db.Messages.AsNoTracking().Where(m => m.ConversationId == conversation);
         var count = await q.CountAsync(ct);
-        return new(await q.OrderByDescending(m => m.CreatedAt).ThenByDescending(m => m.Id).Skip((page - 1) * 30).Take(30).Select(m => new MessageDto(m.Id, m.SenderId, m.Text, m.CreatedAt)).ToListAsync(ct), page, 30, count);
+        return new(await q.OrderByDescending(m => m.CreatedAt).ThenByDescending(m => m.Id).Skip((page - 1) * 30).Take(30).Select(m => new MessageDto(m.Id, m.SenderId, m.Text, m.CreatedAt)).ToListAsync(ct), page, 30, count, observedAt);
     }
     public async Task<MessageDto> Send(Guid user, Guid conversation, MessageInput input, CancellationToken ct)
     {
