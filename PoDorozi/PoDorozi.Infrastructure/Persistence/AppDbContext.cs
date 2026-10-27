@@ -10,6 +10,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<Vehicle> Vehicles => Set<Vehicle>();
     public DbSet<Location> Locations => Set<Location>();
     public DbSet<Trip> Trips => Set<Trip>();
+    public DbSet<RideRequest> RideRequests => Set<RideRequest>();
     public DbSet<AppSession> Sessions => Set<AppSession>();
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);

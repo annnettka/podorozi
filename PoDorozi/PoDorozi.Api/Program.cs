@@ -59,9 +59,12 @@ app.Use(async (ctx, next) =>
     {
         var origin = ctx.Request.Headers.Origin.ToString();
         var allowed = app.Configuration.GetSection("Security:AllowedOrigins").Get<string[]>() ?? [];
-        var ownOrigin = $"{ctx.Request.Scheme}://{ctx.Request.Host}";
-        if (ctx.Request.Headers["X-PoDorozi"] != "1" || (origin.Length > 0 && origin != ownOrigin && !allowed.Contains(origin, StringComparer.OrdinalIgnoreCase)))
-        { await Results.Problem(statusCode: 403, title: "Недозволене джерело запиту.").ExecuteAsync(ctx); return; }
+        var ownOrigin = new Uri($"{ctx.Request.Scheme}://{ctx.Request.Host}");
+        var sameOrigin = Uri.TryCreate(origin, UriKind.Absolute, out var originUri) && originUri.AbsolutePath == "/" &&
+            originUri.Query.Length == 0 && originUri.Fragment.Length == 0 && originUri.UserInfo.Length == 0 &&
+            Uri.Compare(originUri, ownOrigin, UriComponents.SchemeAndServer, UriFormat.SafeUnescaped, StringComparison.OrdinalIgnoreCase) == 0;
+        if (ctx.Request.Headers["X-PoDorozi"] != "1" || (origin.Length > 0 && !sameOrigin && !allowed.Contains(origin, StringComparer.OrdinalIgnoreCase)))
+        { await Results.Problem(statusCode: 403, title: "Не вдалося перевірити адресу застосунку. Відкрийте його з актуального меню бота.", extensions: new Dictionary<string, object?> { ["code"] = "origin_not_allowed" }).ExecuteAsync(ctx); return; }
     }
     await next(ctx);
 });
@@ -112,6 +115,19 @@ api.MapPost("/trips", async (CreateTripRequest input, TripService service, Claim
 }).RequireAuthorization();
 api.MapGet("/users/me/trips", async ([AsParameters] TripQuery query, ClaimsPrincipal user, ITripRepository repo, TimeProvider clock, CancellationToken ct) =>
     Results.Ok(await repo.List(query.Filter(), CurrentUser.Id(user), clock.GetUtcNow(), ct))).RequireAuthorization();
+api.MapPost("/ride-requests", async (CreateRideRequestRequest input, RideRequestService service, ClaimsPrincipal user, CancellationToken ct) =>
+{
+    var request = await service.Create(CurrentUser.Id(user), input, ct);
+    return Results.Created($"/api/v1/ride-requests/{request.Id}", request);
+}).RequireAuthorization();
+api.MapGet("/ride-requests", async ([AsParameters] TripQuery query, IRideRequestRepository repo, ClaimsPrincipal user, TimeProvider clock, CancellationToken ct) =>
+    Results.Ok(await repo.List(query.Filter(), CurrentUser.Id(user), false, clock.GetUtcNow(), ct))).RequireAuthorization();
+api.MapGet("/users/me/ride-requests", async ([AsParameters] TripQuery query, IRideRequestRepository repo, ClaimsPrincipal user, TimeProvider clock, CancellationToken ct) =>
+    Results.Ok(await repo.List(query.Filter(), CurrentUser.Id(user), true, clock.GetUtcNow(), ct))).RequireAuthorization();
+api.MapGet("/ride-requests/{id:guid}", async (Guid id, IRideRequestRepository repo, CancellationToken ct) =>
+    await repo.Find(id, ct) is { } request ? Results.Ok(request) : Results.NotFound()).RequireAuthorization();
+api.MapPost("/ride-requests/{id:guid}/cancel", async (Guid id, IRideRequestRepository repo, ClaimsPrincipal user, CancellationToken ct) =>
+    await repo.Cancel(id, CurrentUser.Id(user), ct) ? Results.NoContent() : Results.NotFound()).RequireAuthorization();
 app.Run();
 
 public partial class Program;

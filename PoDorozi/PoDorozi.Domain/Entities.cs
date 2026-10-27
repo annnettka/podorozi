@@ -34,7 +34,9 @@ public sealed class Location
     public Guid Id { get; set; }
     public string Name { get; set; } = "";
     public string Area { get; set; } = "";
-    // Deliberately no guessed coordinates: Sprint 1 uses curated named locations.
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+    public string? CoordinateSource { get; set; }
 }
 
 public enum TripStatus { Published, Completed, Cancelled }
@@ -57,9 +59,13 @@ public sealed class Trip
     public string? Notes { get; private set; }
     public TripStatus Status { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
+    public double? FromLatitude { get; private set; }
+    public double? FromLongitude { get; private set; }
+    public double? ToLatitude { get; private set; }
+    public double? ToLongitude { get; private set; }
 
     public static Trip Create(Guid driverId, Guid from, Guid to, DateTimeOffset departure,
-        int seats, decimal price, string? notes, Guid? vehicleId, DateTimeOffset now)
+        int seats, decimal price, string? notes, Guid? vehicleId, DateTimeOffset now, GeoPoint? fromPoint = null, GeoPoint? toPoint = null)
     {
         var errors = new Dictionary<string, string[]>();
         if (driverId == Guid.Empty) errors["driverId"] = ["Потрібно увійти в обліковий запис."];
@@ -71,11 +77,13 @@ public sealed class Trip
         if (price is < 0 or > 5000 || decimal.Round(price, 2) != price)
             errors["pricePerSeat"] = ["Внесок має бути від 0 до 5000 грн, до двох знаків після коми."];
         if (notes?.Length > 1000) errors["notes"] = ["Примітка має містити не більше 1000 символів."];
+        fromPoint?.Validate("fromPoint"); toPoint?.Validate("toPoint");
         if (errors.Count > 0) throw new RuleViolationException(errors);
         return new Trip { DriverId = driverId, FromLocationId = from, ToLocationId = to,
             DepartureAt = departure.ToUniversalTime(), Seats = seats, PricePerSeat = price,
             Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim(), VehicleId = vehicleId,
-            Status = TripStatus.Published, CreatedAt = now.ToUniversalTime() };
+            Status = TripStatus.Published, CreatedAt = now.ToUniversalTime(), FromLatitude = fromPoint?.Latitude,
+            FromLongitude = fromPoint?.Longitude, ToLatitude = toPoint?.Latitude, ToLongitude = toPoint?.Longitude };
     }
 }
 

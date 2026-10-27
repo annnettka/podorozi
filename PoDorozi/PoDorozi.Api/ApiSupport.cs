@@ -78,6 +78,7 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger, IPr
         if (status >= 500) logger.LogError(ex, "Request failed: {TraceId}", ctx.TraceIdentifier);
         ProblemDetails detail = ex is RuleViolationException rules ? new HttpValidationProblemDetails(rules.Errors) : new ProblemDetails();
         detail.Status = status; detail.Title = title; detail.Extensions["traceId"] = ctx.TraceIdentifier;
+        if (ex is IdentityRejectedException identity) detail.Extensions["code"] = identity.Code;
         ctx.Response.StatusCode = status;
         return await problems.TryWriteAsync(new ProblemDetailsContext { HttpContext = ctx, ProblemDetails = detail });
     }

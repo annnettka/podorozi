@@ -19,6 +19,8 @@ public static class DependencyInjection
             .Validate(x => x.MaxAgeSeconds is >= 30 and <= 600, "Telegram MaxAgeSeconds must be 30–600.").ValidateOnStart();
         services.AddScoped<ITripRepository, TripRepository>();
         services.AddScoped<TripService>();
+        services.AddScoped<IRideRequestRepository, RideRequestRepository>();
+        services.AddScoped<RideRequestService>();
         services.AddScoped<IExternalIdentityValidator, TelegramIdentityValidator>();
         services.AddScoped<IIdentityService, IdentityService>();
         services.AddScoped<ISessionService, SessionService>();

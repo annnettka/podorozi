@@ -43,6 +43,7 @@ public sealed class LocationConfiguration : IEntityTypeConfiguration<Location>
         b.HasKey(x => x.Id);
         b.Property(x => x.Name).HasMaxLength(120).IsRequired();
         b.Property(x => x.Area).HasMaxLength(120).IsRequired();
+        b.Property(x => x.CoordinateSource).HasMaxLength(250);
         b.HasIndex(x => new { x.Name, x.Area }).IsUnique();
         b.HasData(LocationSeed.All);
     }
@@ -59,7 +60,9 @@ public static class LocationSeed
         L(16, "Жовква", "Львівська область"), L(17, "Пустомити", "Львівська область") ];
     private static Location L(int id, string name, string area) => new()
     {
-        Id = Guid.Parse($"10000000-0000-0000-0000-{id:000000000000}"), Name = name, Area = area
+        Id = Guid.Parse($"10000000-0000-0000-0000-{id:000000000000}"), Name = name, Area = area,
+        Latitude = LocationCoordinates.Get(id)?.Latitude, Longitude = LocationCoordinates.Get(id)?.Longitude,
+        CoordinateSource = LocationCoordinates.Get(id)?.Source
     };
 }
 public sealed class TripConfiguration : IEntityTypeConfiguration<Trip>
@@ -82,6 +85,28 @@ public sealed class TripConfiguration : IEntityTypeConfiguration<Trip>
         b.HasIndex(x => new { x.Status, x.DepartureAt });
         b.HasIndex(x => new { x.FromLocationId, x.ToLocationId, x.DepartureAt });
         b.HasIndex(x => new { x.DriverId, x.DepartureAt });
+    }
+}
+public sealed class RideRequestConfiguration : IEntityTypeConfiguration<RideRequest>
+{
+    public void Configure(EntityTypeBuilder<RideRequest> b)
+    {
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Comment).HasMaxLength(300);
+        b.Property(x => x.PricePerSeat).HasPrecision(10, 2);
+        b.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+        b.HasOne(x => x.Passenger).WithMany().HasForeignKey(x => x.PassengerId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(x => x.FromLocation).WithMany().HasForeignKey(x => x.FromLocationId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(x => x.ToLocation).WithMany().HasForeignKey(x => x.ToLocationId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(x => new { x.Status, x.DepartureAt });
+        b.HasIndex(x => new { x.PassengerId, x.DepartureAt });
+        b.HasIndex(x => new { x.FromLocationId, x.ToLocationId, x.DepartureAt });
+        b.ToTable("RideRequests", t => {
+            t.HasCheckConstraint("CK_RideRequests_Seats", "\"Seats\" BETWEEN 1 AND 8");
+            t.HasCheckConstraint("CK_RideRequests_Price", "\"PricePerSeat\" BETWEEN 0 AND 5000");
+            t.HasCheckConstraint("CK_RideRequests_Route", "\"FromLocationId\" <> \"ToLocationId\"");
+            t.HasCheckConstraint("CK_RideRequests_Geo", "\"FromLatitude\" BETWEEN 49.55 AND 50.15 AND \"ToLatitude\" BETWEEN 49.55 AND 50.15 AND \"FromLongitude\" BETWEEN 23.55 AND 24.4 AND \"ToLongitude\" BETWEEN 23.55 AND 24.4");
+        });
     }
 }
 public sealed class SessionConfiguration : IEntityTypeConfiguration<AppSession>

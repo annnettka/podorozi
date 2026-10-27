@@ -1,5 +1,7 @@
 # Sprint 1 architecture
 
+The current additive request/map iteration is documented in [product-iteration.md](product-iteration.md). It adds a separate passenger search entity and member-only request API; booking remains deferred.
+
 ## Dependency direction
 
 ```text
@@ -62,4 +64,4 @@ Date inputs always mean **Europe/Kyiv**, regardless of the device's timezone. Te
 | POST | `/api/v1/trips` | Current session, CSRF header |
 | GET | `/api/v1/users/me/trips` | Current session, filters/pagination |
 
-There is no booking API, vehicle-management API, identity verification service, payment system or GPS matching.
+There is no booking API, vehicle-management API, identity verification service, payment system or GPS matching. Passenger search requests use `RideRequestService`/`IRideRequestRepository`, snapshots of route points, member-only details, and owner-only closure. See the current iteration document for endpoints and data changes.

@@ -18,6 +18,9 @@ describe('local Quick Tunnel configuration', () => {
   });
   it('forwards Cloudflare HTTPS without trusting arbitrary hosts or protocol chains', () => {
     expect(forwardedProtocol('calm-route.trycloudflare.com', 'https')).toBe('https');
+    expect(forwardedProtocol('podorozi.ngrok-free.app', 'https')).toBe('https');
+    expect(forwardedProtocol('podorozi.ngrok-free.dev', 'https')).toBe('https');
+    expect(forwardedProtocol('podorozi.ngrok-free.app.attacker.example', 'https')).toBe('http');
     expect(forwardedProtocol('127.0.0.1:5173', 'https')).toBe('http');
     expect(forwardedProtocol('trycloudflare.com.attacker.example', 'https')).toBe('http');
     expect(forwardedProtocol('calm-route.trycloudflare.com', 'https,http')).toBe('http');

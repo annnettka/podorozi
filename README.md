@@ -2,6 +2,8 @@
 
 Спільні поїздки Львовом і поруч. React + TypeScript + Vite, ASP.NET Core **.NET 10**, EF Core 10 / Npgsql, PostgreSQL. The existing solution and all four original project names are preserved; the test project is added to that solution.
 
+Latest iteration: [Telegram auth, passenger comments, request details and route maps](docs/product-iteration.md), including Windows commands, migration summary and manual Telegram QA.
+
 ## Implemented
 
 - Original ivory/navy/terracotta Ukrainian interface: home, search, trip details, create trip, my trips, requests, profile.
@@ -11,8 +13,10 @@
 - Server-side revocable sessions, refresh rotation and logout. No browser localStorage credentials.
 - Initial EF migration and 17 named locations, without invented coordinates or seeded people/trips.
 - Responsive layouts, Telegram safe areas/back navigation, reduced motion, self-hosted Cyrillic fonts.
+- Passenger search requests with comments, private member details, two route points, driver-facing feed and owner-only closure/history.
+- Lazy Leaflet/OSM maps in route setup and details; 17 source-linked area points, without live GPS or invented routing/ETA.
 
-Booking, payments, live location, vehicle editing and ratings are intentionally unavailable and labelled in the UI. No request/booking API is advertised as implemented. Browser guests can view trips; publishing requires a real Telegram login.
+Booking, messaging, payments, live location, vehicle editing and ratings are intentionally unavailable and labelled in the UI. Passenger search requests are implemented; they do not reserve a seat. Browser guests can view trips; publishing requires a real Telegram login.
 
 ## Windows prerequisites
 

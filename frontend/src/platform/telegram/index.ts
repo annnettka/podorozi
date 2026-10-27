@@ -4,6 +4,7 @@ interface TelegramWebApp {
   initData: string; initDataUnsafe?: { user?: { first_name?: string } }; viewportHeight: number;
   safeAreaInset?: Insets; contentSafeAreaInset?: Insets;
   ready(): void; expand(): void; isVersionAtLeast(version: string): boolean;
+  close(): void;
   setHeaderColor(color: string): void; setBackgroundColor(color: string): void;
   setBottomBarColor?(color: string): void;
   onEvent(event: string, handler: () => void): void; offEvent(event: string, handler: () => void): void;
@@ -14,7 +15,8 @@ export function telegramPlatform(): Platform | null {
   const app = window.Telegram?.WebApp;
   if (!app?.initData) return null;
   return {
-    kind: 'telegram', initData: app.initData, previewName: app.initDataUnsafe?.user?.first_name,
+    kind: 'telegram', initData: app.initData,
+    close: () => app.close(),
     initialize() {
       app.ready(); app.expand();
       const chrome = () => {

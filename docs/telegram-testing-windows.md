@@ -1,5 +1,7 @@
 # Real Telegram Mini App testing on Windows
 
+For the latest passenger request/comment/map features, auth improvements and current QA results, see [product-iteration.md](product-iteration.md). The original verification below records the tunnel-preparation stage; the new migration is additive and has now also been applied.
+
 The UI is unchanged. The connection path is:
 
 ```text

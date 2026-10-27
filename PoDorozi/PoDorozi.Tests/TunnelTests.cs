@@ -68,6 +68,16 @@ public sealed class TunnelTests(PostgresFixture fixture)
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/api/v1/auth/telegram", new { initData = "preview" })).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/v1/users/me")).StatusCode);
     }
+    [PostgresFact] public async Task Ngrok_https_origin_accepts_canonical_default_port_and_rejects_other_origins()
+    {
+        using var factory = Proxy(IPAddress.Loopback); using var client = Client(factory);
+        client.BaseAddress = new Uri("http://podorozi.ngrok-free.app");
+        client.DefaultRequestHeaders.Remove("Origin"); client.DefaultRequestHeaders.Add("Origin", "https://podorozi.ngrok-free.app:443");
+        var response = await client.PostAsync("/api/v1/auth/logout", null); Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal("__Host-podorozi_session", response.Headers.GetValues("Set-Cookie").Single().Split('=')[0]);
+        client.DefaultRequestHeaders.Remove("Origin"); client.DefaultRequestHeaders.Add("Origin", "https://other.ngrok-free.app");
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsync("/api/v1/auth/logout", null)).StatusCode);
+    }
 
     private sealed class RemoteAddress(IPAddress address) : IStartupFilter
     {

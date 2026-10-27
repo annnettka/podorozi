@@ -41,7 +41,8 @@ public sealed class TelegramIdentityValidator(IOptions<TelegramOptions> options,
             if (!fields.TryGetValue("auth_date", out var date) || !long.TryParse(date, NumberStyles.None, CultureInfo.InvariantCulture, out var unix))
                 throw new IdentityRejectedException();
             var age = clock.GetUtcNow() - DateTimeOffset.FromUnixTimeSeconds(unix);
-            if (age.TotalSeconds < -30 || age.TotalSeconds > options.Value.MaxAgeSeconds) throw new IdentityRejectedException();
+            if (age.TotalSeconds < -30) throw new IdentityRejectedException();
+            if (age.TotalSeconds > options.Value.MaxAgeSeconds) throw new IdentityRejectedException("telegram_data_expired");
             if (!fields.TryGetValue("user", out var rawUser)) throw new IdentityRejectedException();
             var user = JsonSerializer.Deserialize<TelegramUser>(rawUser.ToString());
             if (user is null || user.Id <= 0 || user.Id > 4503599627370495 || user.IsBot || string.IsNullOrWhiteSpace(user.FirstName) ||

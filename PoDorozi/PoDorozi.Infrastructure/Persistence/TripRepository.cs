@@ -8,14 +8,14 @@ namespace PoDorozi.Infrastructure.Persistence;
 public sealed class TripRepository(AppDbContext db) : ITripRepository
 {
     private static readonly Expression<Func<Trip, TripDto>> Project = t => new(t.Id,
-        new(t.FromLocation.Id, t.FromLocation.Name, t.FromLocation.Area),
-        new(t.ToLocation.Id, t.ToLocation.Name, t.ToLocation.Area), t.DepartureAt, t.Seats,
+        new(t.FromLocation.Id, t.FromLocation.Name, t.FromLocation.Area, t.FromLatitude ?? t.FromLocation.Latitude, t.FromLongitude ?? t.FromLocation.Longitude, t.FromLatitude != null ? "user" : t.FromLocation.CoordinateSource),
+        new(t.ToLocation.Id, t.ToLocation.Name, t.ToLocation.Area, t.ToLatitude ?? t.ToLocation.Latitude, t.ToLongitude ?? t.ToLocation.Longitude, t.ToLatitude != null ? "user" : t.ToLocation.CoordinateSource), t.DepartureAt, t.Seats,
         t.PricePerSeat, t.Notes, t.Status.ToString(), new(t.Driver.Id, t.Driver.DisplayName, t.Driver.PhotoUrl),
         t.Vehicle == null ? null : new(t.Vehicle.Make, t.Vehicle.Model, t.Vehicle.Color));
 
     public async Task<IReadOnlyList<LocationDto>> Locations(CancellationToken ct) =>
         await db.Locations.AsNoTracking().OrderBy(x => x.Area).ThenBy(x => x.Name)
-            .Select(x => new LocationDto(x.Id, x.Name, x.Area)).ToListAsync(ct);
+            .Select(x => new LocationDto(x.Id, x.Name, x.Area, x.Latitude, x.Longitude, x.CoordinateSource)).ToListAsync(ct);
     public Task<bool> LocationExists(Guid id, CancellationToken ct) => db.Locations.AnyAsync(x => x.Id == id, ct);
     public Task<bool> VehicleBelongsTo(Guid id, Guid userId, CancellationToken ct) =>
         db.Vehicles.AnyAsync(x => x.Id == id && x.OwnerId == userId, ct);

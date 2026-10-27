@@ -2,16 +2,20 @@ using PoDorozi.Domain;
 
 namespace PoDorozi.Application;
 
-public sealed record LocationDto(Guid Id, string Name, string Area);
+public sealed record LocationDto(Guid Id, string Name, string Area, double? Latitude = null, double? Longitude = null, string? CoordinateSource = null);
+public sealed record GeoPointDto(double Latitude, double Longitude)
+{
+    public GeoPoint ToDomain() => new(Latitude, Longitude);
+}
 public sealed record PublicDriverDto(Guid Id, string DisplayName, string? PhotoUrl);
 public sealed record VehicleDto(string Make, string Model, string? Color);
 public sealed record ProfileDto(Guid Id, string DisplayName, string? Username, string? PhotoUrl,
-    DateTimeOffset CreatedAt, bool TelegramLinked);
+    DateTimeOffset CreatedAt, bool TelegramLinked, string? TelegramUserId = null);
 public sealed record TripDto(Guid Id, LocationDto From, LocationDto To, DateTimeOffset DepartureAt,
     int Seats, decimal PricePerSeat, string? Notes, string Status, PublicDriverDto Driver, VehicleDto? Vehicle);
 public sealed record PageDto<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalCount);
 public sealed record CreateTripRequest(Guid FromLocationId, Guid ToLocationId, DateTimeOffset DepartureAt,
-    int Seats, decimal PricePerSeat, string? Notes, Guid? VehicleId);
+    int Seats, decimal PricePerSeat, string? Notes, Guid? VehicleId, GeoPointDto? FromPoint = null, GeoPointDto? ToPoint = null);
 public sealed record TripFilter(Guid? FromLocationId = null, Guid? ToLocationId = null,
     DateTimeOffset? DepartureFrom = null, DateTimeOffset? DepartureTo = null,
     int MinSeats = 1, bool FreeOnly = false, int Page = 1, int PageSize = 12, string Period = "active")
@@ -40,7 +44,7 @@ public sealed class TripService(ITripRepository repository, TimeProvider clock)
     public async Task<TripDto> Create(Guid driverId, CreateTripRequest input, CancellationToken ct)
     {
         var trip = Trip.Create(driverId, input.FromLocationId, input.ToLocationId, input.DepartureAt,
-            input.Seats, input.PricePerSeat, input.Notes, input.VehicleId, clock.GetUtcNow());
+            input.Seats, input.PricePerSeat, input.Notes, input.VehicleId, clock.GetUtcNow(), input.FromPoint?.ToDomain(), input.ToPoint?.ToDomain());
         if (!await repository.LocationExists(input.FromLocationId, ct) || !await repository.LocationExists(input.ToLocationId, ct))
             throw new RuleViolationException(new() { ["locations"] = ["Оберіть пункт із запропонованого списку."] });
         if (input.VehicleId is { } vehicle && !await repository.VehicleBelongsTo(vehicle, driverId, ct))
@@ -64,4 +68,9 @@ public interface ISessionService
     Task<SessionTicket?> Refresh(string token, CancellationToken ct);
     Task Revoke(string token, CancellationToken ct);
 }
-public sealed class IdentityRejectedException() : Exception("Не вдалося підтвердити дані Telegram. Відкрийте застосунок знову.");
+public sealed class IdentityRejectedException(string code = "telegram_data_invalid")
+    : Exception(code == "telegram_data_expired" ? "Дані входу застаріли. Закрийте й знову відкрийте міні-застосунок через меню бота."
+        : "Не вдалося підтвердити дані Telegram. Відкрийте застосунок знову.")
+{
+    public string Code { get; } = code;
+}

@@ -16,4 +16,11 @@ describe('same-origin API client', () => {
     await api.me();
     expect(fetchMock).toHaveBeenCalledWith('/api/v1/users/me', expect.objectContaining({ credentials: 'same-origin' }));
   });
+  it('adds the supported ngrok header to development fetches only for ngrok hosts', async () => {
+    const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(new Response('{}', { status: 200 }))); vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('window', { location: { hostname: 'podorozi.ngrok-free.app' } }); await api.me();
+    expect(fetchMock.mock.calls[0][1].headers).toHaveProperty('ngrok-skip-browser-warning', '1');
+    vi.stubGlobal('window', { location: { hostname: 'podorozi.ngrok-free.app.attacker.example' } }); await api.me();
+    expect(fetchMock.mock.calls[1][1].headers).not.toHaveProperty('ngrok-skip-browser-warning');
+  });
 });
