@@ -42,7 +42,8 @@ public sealed class RideRequestRepository(AppDbContext db) : IRideRequestReposit
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var drivers = await db.TripOffers.Where(o => o.RideRequestId == id && o.Status == OfferStatus.Pending).Select(o => o.Trip.DriverId).ToListAsync(ct);
-        await AccountGuard.Lock(db, drivers.Append(userId), true, ct);
+        var interested = await db.Conversations.Where(c => c.RideRequestId == id && c.RequestOfferStatus != RequestOfferStatus.Draft).Select(c => c.DriverId!.Value).ToListAsync(ct);
+        await AccountGuard.Lock(db, drivers.Concat(interested).Append(userId), true, ct);
         var request = await db.RideRequests.FromSqlInterpolated($"SELECT * FROM \"RideRequests\" WHERE \"Id\" = {id} AND \"PassengerId\" = {userId} FOR UPDATE").SingleOrDefaultAsync(ct);
         if (request is null) return false;
         if (request.Status == RideRequestStatus.Open) {
@@ -50,6 +51,8 @@ public sealed class RideRequestRepository(AppDbContext db) : IRideRequestReposit
             var offers = await db.TripOffers.Include(o => o.Trip).Where(o => o.RideRequestId == id && o.Status == OfferStatus.Pending).ToListAsync(ct);
             foreach (var offer in offers) { offer.Status = OfferStatus.Cancelled; offer.UpdatedAt = DateTimeOffset.UtcNow;
                 MobilityRules.Notify(db, offer.Trip.DriverId, "Пасажир закрив запит на попутку.", $"offer_{offer.Id}", DateTimeOffset.UtcNow); }
+            foreach (var thread in await db.Conversations.Where(c => c.RideRequestId == id && c.RequestOfferStatus != RequestOfferStatus.Draft && c.RequestOfferStatus != RequestOfferStatus.Rejected).ToListAsync(ct))
+                MobilityRules.Notify(db, thread.DriverId!.Value, "Пасажир закрив запит на попутку.", $"conversation_{thread.Id}", DateTimeOffset.UtcNow);
             await db.SaveChangesAsync(ct);
         }
         await tx.CommitAsync(ct);

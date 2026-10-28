@@ -87,6 +87,8 @@ export const api = {
   offerDetails: (id: string) => request<Offer>(`/offers/${encodeURIComponent(id)}`),
   offerAction: (id: string, action: string) => request<Offer>(`/offers/${encodeURIComponent(id)}/${encodeURIComponent(action)}`, { method: 'POST' }),
   openConversation: (tripId: string, passengerId: string) => request<Conversation>('/conversations', { method: 'POST', body: JSON.stringify({ tripId, passengerId }) }),
+  openRequestConversation: (id: string) => request<Conversation>(`/ride-requests/${encodeURIComponent(id)}/conversation`, { method: 'POST' }),
+  respondToRequestProposal: (id: string, action: 'accept' | 'reject') => request<void>(`/conversations/${encodeURIComponent(id)}/proposal/${action}`, { method: 'POST' }),
   conversations: (page = 1) => request<Page<Conversation>>(`/conversations?page=${page}`),
   messages: (id: string, page = 1) => request<Page<Message>>(`/conversations/${encodeURIComponent(id)}/messages?page=${page}`),
   sendMessage: (id: string, text: string, submissionKey: string) => request<Message>(`/conversations/${encodeURIComponent(id)}/messages`, { method: 'POST', body: JSON.stringify({ text, submissionKey }) }),

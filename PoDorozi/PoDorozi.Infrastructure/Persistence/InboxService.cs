@@ -16,8 +16,8 @@ public sealed class InboxService(AppDbContext db, TimeProvider clock) : IInboxSe
                     MAX("CreatedAt") AS updated, (array_agg("Text" ORDER BY "CreatedAt" DESC, "Id" DESC))[1] AS preview
                 FROM "Notifications" WHERE "UserId" = {user} GROUP BY "Target"
             ), contexts AS (
-                SELECT c.* FROM "Conversations" c JOIN "Trips" t ON t."Id" = c."TripId"
-                WHERE c."PassengerId" = {user} OR t."DriverId" = {user}
+                SELECT c.* FROM "Conversations" c LEFT JOIN "Trips" t ON t."Id" = c."TripId"
+                WHERE (c."PassengerId" = {user} AND c."RequestOfferStatus" IS DISTINCT FROM 'Draft') OR t."DriverId" = {user} OR c."DriverId" = {user}
             ), raw AS (
                 SELECT 'booking_' || b."Id"::text AS "Target", 'booking'::text AS "Kind", t."Id" AS "TripId",
                     f."Name" || ' → ' || d."Name" AS "Title", COALESCE(n.preview, b."Message", 'Запит на місця') AS "Preview",
@@ -61,6 +61,21 @@ public sealed class InboxService(AppDbContext db, TimeProvider clock) : IInboxSe
                 JOIN "Users" p ON p."Id" = c."PassengerId" JOIN "Users" driver ON driver."Id" = t."DriverId"
                 LEFT JOIN notices n ON n."Target" = 'conversation_' || c."Id"::text
                 LEFT JOIN LATERAL (SELECT "Text", "SenderId", "CreatedAt" FROM "Messages" WHERE "ConversationId" = c."Id" ORDER BY "CreatedAt" DESC, "Id" DESC LIMIT 1) m ON true
+                UNION ALL
+                SELECT 'conversation_' || c."Id"::text, 'conversation'::text, NULL::uuid, f."Name" || ' → ' || d."Name",
+                    COALESCE(LEFT(m."Text", 160), 'Чернетка пропозиції'),
+                    CASE WHEN c."PassengerId" = {user} THEN (CASE WHEN driver."DeletionRequestedAt" IS NOT NULL THEN 'Профіль недоступний' ELSE driver."DisplayName" END) ELSE (CASE WHEN p."DeletionRequestedAt" IS NOT NULL THEN 'Профіль недоступний' ELSE p."DisplayName" END) END,
+                    c."RequestOfferStatus"::text, GREATEST(c."CreatedAt", n.updated, m."CreatedAt"), r."DepartureAt", COALESCE(n.unread, 0)::int,
+                    (c."PassengerId" = {user} AND c."RequestOfferStatus" = 'Pending' AND r."Status" = 'Open' AND r."DepartureAt" > {now}
+                        AND p."DeletionRequestedAt" IS NULL AND driver."DeletionRequestedAt" IS NULL AND NOT p."IsDeleted" AND NOT driver."IsDeleted"
+                        AND NOT EXISTS (SELECT 1 FROM "UserBlocks" ub WHERE (ub."UserId" = c."PassengerId" AND ub."TargetId" = c."DriverId") OR (ub."TargetId" = c."PassengerId" AND ub."UserId" = c."DriverId"))),
+                    CASE WHEN c."PassengerId" = {user} THEN (CASE WHEN driver."DeletionRequestedAt" IS NOT NULL THEN NULL ELSE driver."PhotoUrl" END) ELSE (CASE WHEN p."DeletionRequestedAt" IS NOT NULL THEN NULL ELSE p."PhotoUrl" END) END,
+                    COALESCE(m."SenderId" = {user}, false), COALESCE(n.unread, 0) > 0, m."CreatedAt"
+                FROM contexts c JOIN "RideRequests" r ON r."Id" = c."RideRequestId"
+                JOIN "Locations" f ON f."Id" = r."FromLocationId" JOIN "Locations" d ON d."Id" = r."ToLocationId"
+                JOIN "Users" p ON p."Id" = c."PassengerId" JOIN "Users" driver ON driver."Id" = c."DriverId"
+                LEFT JOIN notices n ON n."Target" = 'conversation_' || c."Id"::text
+                LEFT JOIN LATERAL (SELECT "Text", "SenderId", "CreatedAt" FROM "Messages" WHERE "ConversationId" = c."Id" ORDER BY "CreatedAt" DESC, "Id" DESC LIMIT 1) m ON true
             )
             SELECT * FROM known
             UNION ALL
@@ -71,8 +86,8 @@ public sealed class InboxService(AppDbContext db, TimeProvider clock) : IInboxSe
             """);
     }
     internal static IQueryable<string> ConversationTargets(AppDbContext db, Guid user, Guid conversation, DateTimeOffset now) => db.Database.SqlQuery<string>($"""
-        SELECT 'conversation_' || c."Id"::text AS "Value" FROM "Conversations" c JOIN "Trips" t ON t."Id" = c."TripId"
-            WHERE c."Id" = {conversation} AND (c."PassengerId" = {user} OR t."DriverId" = {user})
+        SELECT 'conversation_' || c."Id"::text AS "Value" FROM "Conversations" c LEFT JOIN "Trips" t ON t."Id" = c."TripId"
+            WHERE c."Id" = {conversation} AND ((c."PassengerId" = {user} AND c."RequestOfferStatus" IS DISTINCT FROM 'Draft') OR t."DriverId" = {user} OR c."DriverId" = {user})
         UNION ALL
         SELECT 'booking_' || b."Id"::text FROM "Bookings" b JOIN "Trips" t ON t."Id" = b."TripId"
             JOIN "Conversations" c ON c."TripId" = b."TripId" AND c."PassengerId" = b."PassengerId"
@@ -93,7 +108,12 @@ public sealed class InboxService(AppDbContext db, TimeProvider clock) : IInboxSe
                     WHERE t."DriverId" = {user} AND b."Status" = 'Pending' AND (t."Status" = 'InProgress' OR (t."Status" = 'Published' AND t."DepartureAt" > {now})))
                 + (SELECT COUNT(*)::int FROM "TripOffers" o JOIN "Trips" t ON t."Id" = o."TripId" JOIN "RideRequests" r ON r."Id" = o."RideRequestId"
                     WHERE r."PassengerId" = {user} AND o."Status" = 'Pending' AND r."Status" = 'Open' AND r."DepartureAt" > {now}
-                        AND (t."Status" = 'InProgress' OR (t."Status" = 'Published' AND t."DepartureAt" > {now}))) AS "ActionableCount"
+                        AND (t."Status" = 'InProgress' OR (t."Status" = 'Published' AND t."DepartureAt" > {now})))
+                + (SELECT COUNT(*)::int FROM "Conversations" c JOIN "RideRequests" r ON r."Id" = c."RideRequestId"
+                    JOIN "Users" p ON p."Id" = c."PassengerId" JOIN "Users" driver ON driver."Id" = c."DriverId"
+                    WHERE c."PassengerId" = {user} AND c."RequestOfferStatus" = 'Pending' AND r."Status" = 'Open' AND r."DepartureAt" > {now}
+                        AND p."DeletionRequestedAt" IS NULL AND driver."DeletionRequestedAt" IS NULL AND NOT p."IsDeleted" AND NOT driver."IsDeleted"
+                        AND NOT EXISTS (SELECT 1 FROM "UserBlocks" ub WHERE (ub."UserId" = c."PassengerId" AND ub."TargetId" = c."DriverId") OR (ub."TargetId" = c."PassengerId" AND ub."UserId" = c."DriverId"))) AS "ActionableCount"
             """).SingleAsync(ct);
     }
     public async Task<PageDto<InboxItemDto>> List(Guid user, string filter, int page, Guid? trip, CancellationToken ct)

@@ -16,7 +16,7 @@ it('carries the search into a reviewable form and publishes only after explicit 
   const create = vi.spyOn(api, 'createRideRequest').mockResolvedValue({ id: 'new' } as RideRequest);
   const draft = { from: 'from', to: 'to', date: Temporal.PlainDate.from(kyivToday()).add({ days: 1 }).toString(), time: '12:30', seats: 2, comment: 'Я біля входу.' };
   const user = userEvent.setup(); render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><Routes><Route path="/" element={<NoSearchResults draft={draft} />} /><Route path="/requests/new" element={<CreateRequestForm />} /><Route path="*" element={<p>Опубліковано</p>} /></Routes></MemoryRouter></QueryClientProvider>);
-  const link = screen.getByRole('link', { name: 'Створити запит на поїздку' }); expect(link.getAttribute('href')).not.toContain('comment');
+  const link = screen.getByRole('link', { name: 'Створити запит' }); expect(link.getAttribute('href')).not.toContain('comment');
   await user.click(link); await screen.findAllByRole('option', { name: 'Центр · Львів' });
   expect((screen.getByLabelText('Звідки') as HTMLSelectElement).value).toBe('from'); expect((screen.getByLabelText('Куди') as HTMLSelectElement).value).toBe('to');
   expect((screen.getByLabelText('Дата') as HTMLInputElement).value).toBe(draft.date); expect((screen.getByLabelText('Час') as HTMLInputElement).value).toBe('12:30'); expect((screen.getByLabelText('Потрібно пасажирських місць') as HTMLSelectElement).value).toBe('2'); expect((screen.getByLabelText('Уточнення для водія') as HTMLTextAreaElement).value).toBe(draft.comment);
@@ -25,5 +25,5 @@ it('carries the search into a reviewable form and publishes only after explicit 
 });
 it('provides a separate edit-search action without publishing or navigating', async () => {
   const change = vi.fn(); const create = vi.spyOn(api, 'createRideRequest'); render(<MemoryRouter><NoSearchResults draft={{ from: '', to: '', date: '', time: '', seats: 1, comment: '' }} changeSearch={change} /></MemoryRouter>);
-  await userEvent.click(screen.getByRole('button', { name: 'Змінити параметри пошуку' })); expect(change).toHaveBeenCalledTimes(1); expect(create).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole('button', { name: 'Змінити пошук' })); expect(change).toHaveBeenCalledTimes(1); expect(create).not.toHaveBeenCalled();
 });

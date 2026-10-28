@@ -1,5 +1,7 @@
 # PoDorozi: native Ubuntu 24.04 deployment
 
+For the request conversation migration and its rollback compatibility boundary, read [the driver offer sprint runbook](driver-offer-sprint.md) before deploying or rolling back that version.
+
 This runbook deploys the existing API and React application at **https://podorozi.online**. It uses the existing PostgreSQL 16 installation, `/opt/podorozi/api`, and `/var/www/podorozi`. Nothing in the publish script connects to the VPS, uploads data, starts Docker, or deploys remotely. Run the server commands yourself after review.
 
 The API publish is framework-dependent .NET 10 for Linux, without a bundled runtime or Windows apphost. The server needs ASP.NET Core Runtime **10**, kept on the current security patch. Node/npm and the .NET SDK are needed on the build computer only. The examples target `linux-x64`; use `linux-arm64` only if the VPS reports `aarch64` rather than `x86_64` from `uname -m`.

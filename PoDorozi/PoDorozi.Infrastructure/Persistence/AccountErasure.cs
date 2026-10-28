@@ -15,7 +15,7 @@ public sealed partial class AccountRequests
         await db.Trips.Where(t=>ownTrips.Contains(t.Id)).ExecuteUpdateAsync(s=>s.SetProperty(t=>t.RoutePlanId,(Guid?)null).SetProperty(t=>t.LocationSharingEnabled,false),ct);
         await db.RoutePlans.Where(p=>p.OwnerId==user).ExecuteDeleteAsync(ct);
         var ownRequests = await db.RideRequests.Where(r => r.PassengerId == user).Select(r => r.Id).ToArrayAsync(ct);
-        var conversations = await db.Conversations.Where(c => c.PassengerId == user || ownTrips.Contains(c.TripId)).Select(c => c.Id).ToArrayAsync(ct);
+        var conversations = await db.Conversations.Where(c => c.PassengerId == user || c.DriverId == user || (c.TripId != null && ownTrips.Contains(c.TripId.Value))).Select(c => c.Id).ToArrayAsync(ct);
         var futureBookings = await db.Bookings.Where(b => (b.PassengerId == user || ownTrips.Contains(b.TripId)) && (b.Trip.Status==TripStatus.InProgress || (b.Trip.Status == TripStatus.Published && b.Trip.DepartureAt > now)) && (b.Status == BookingStatus.Pending || b.Status == BookingStatus.Confirmed))
             .Select(b => new { b.Id, b.PassengerId, b.Trip.DriverId }).ToListAsync(ct);
         foreach (var b in futureBookings)
@@ -57,19 +57,27 @@ public sealed partial class AccountRequests
 
         // Unshared records have no remaining purpose. Shared rows keep their PK/FKs.
         await db.Trips.Where(t => ownTrips.Contains(t.Id) && !db.Bookings.Any(b => b.TripId == t.Id) && !db.TripOffers.Any(o => o.TripId == t.Id) && !db.Conversations.Any(c => c.TripId == t.Id)).ExecuteDeleteAsync(ct);
-        await db.RideRequests.Where(r => ownRequests.Contains(r.Id) && !db.TripOffers.Any(o => o.RideRequestId == r.Id)).ExecuteDeleteAsync(ct);
+        await db.RideRequests.Where(r => ownRequests.Contains(r.Id) && !db.TripOffers.Any(o => o.RideRequestId == r.Id) && !db.Conversations.Any(c => c.RideRequestId == r.Id)).ExecuteDeleteAsync(ct);
         foreach (var trip in await db.Trips.Where(t => t.DriverId == user).Select(t => t.Id).ToListAsync(ct))
         {
             var alias = await HistoryPlaceholder(ct);
             await db.Trips.Where(t => t.Id == trip).ExecuteUpdateAsync(s => s.SetProperty(t => t.DriverId, alias), ct);
         }
         var passengerTrips = await db.Bookings.Where(b => b.PassengerId == user).Select(b => b.TripId)
-            .Union(db.Conversations.Where(c => c.PassengerId == user).Select(c => c.TripId)).ToListAsync(ct);
+            .Union(db.Conversations.Where(c => c.PassengerId == user && c.TripId != null).Select(c => c.TripId!.Value)).ToListAsync(ct);
         foreach (var trip in passengerTrips)
         {
             var alias = await HistoryPlaceholder(ct);
             await db.Bookings.Where(b => b.TripId == trip && b.PassengerId == user).ExecuteUpdateAsync(s => s.SetProperty(b => b.PassengerId, alias).SetProperty(b => b.SubmissionKey, Guid.NewGuid()), ct);
             await db.Conversations.Where(c => c.TripId == trip && c.PassengerId == user).ExecuteUpdateAsync(s => s.SetProperty(c => c.PassengerId, alias), ct);
+        }
+        foreach (var conversation in await db.Conversations.Where(c => c.RideRequestId != null && (c.PassengerId == user || c.DriverId == user)).Select(c => c.Id).ToListAsync(ct))
+        {
+            var alias = await HistoryPlaceholder(ct);
+            await db.Conversations.Where(c => c.Id == conversation).ExecuteUpdateAsync(s => s
+                .SetProperty(c => c.PassengerId, c => c.PassengerId == user ? alias : c.PassengerId)
+                .SetProperty(c => c.DriverId, c => c.DriverId == user ? alias : c.DriverId)
+                .SetProperty(c => c.RequestOfferStatus, RequestOfferStatus.Rejected), ct);
         }
         foreach (var request in await db.RideRequests.Where(r => r.PassengerId == user).Select(r => r.Id).ToListAsync(ct))
         {
@@ -95,13 +103,16 @@ public sealed partial class AccountRequests
             !db.Bookings.Any(b => b.TripId == t.Id && !b.Passenger.IsDeleted) &&
             !db.Conversations.Any(c => c.TripId == t.Id && !c.Passenger.IsDeleted) &&
             !db.TripOffers.Any(o => o.TripId == t.Id && !o.RideRequest.Passenger.IsDeleted)).Select(t => t.Id).ToArrayAsync(ct);
-        await db.Messages.Where(m => ids.Contains(m.Conversation.TripId)).ExecuteDeleteAsync(ct);
+        await db.Messages.Where(m => (m.Conversation.TripId != null && ids.Contains(m.Conversation.TripId.Value))).ExecuteDeleteAsync(ct);
         await db.TripOffers.Where(o => ids.Contains(o.TripId)).ExecuteDeleteAsync(ct);
         await db.Bookings.Where(b => ids.Contains(b.TripId)).ExecuteDeleteAsync(ct);
-        await db.Conversations.Where(c => ids.Contains(c.TripId)).ExecuteDeleteAsync(ct);
+        await db.Conversations.Where(c => (c.TripId != null && ids.Contains(c.TripId.Value))).ExecuteDeleteAsync(ct);
         await db.Trips.Where(t => ids.Contains(t.Id)).ExecuteDeleteAsync(ct);
-        await db.RideRequests.Where(r => r.Passenger.IsDeleted && !db.TripOffers.Any(o => o.RideRequestId == r.Id)).ExecuteDeleteAsync(ct);
+        var unowned = db.Conversations.Where(c => c.RideRequestId != null && c.Passenger.IsDeleted && c.Driver!.IsDeleted);
+        await db.Messages.Where(m => unowned.Select(c => c.Id).Contains(m.ConversationId)).ExecuteDeleteAsync(ct);
+        await unowned.ExecuteDeleteAsync(ct);
+        await db.RideRequests.Where(r => r.Passenger.IsDeleted && !db.TripOffers.Any(o => o.RideRequestId == r.Id) && !db.Conversations.Any(c => c.RideRequestId == r.Id)).ExecuteDeleteAsync(ct);
         await db.Users.Where(u => u.IsDeleted && !db.Trips.Any(t => t.DriverId == u.Id) && !db.Bookings.Any(b => b.PassengerId == u.Id) &&
-            !db.RideRequests.Any(r => r.PassengerId == u.Id) && !db.Conversations.Any(c => c.PassengerId == u.Id)).ExecuteDeleteAsync(ct);
+            !db.RideRequests.Any(r => r.PassengerId == u.Id) && !db.Conversations.Any(c => c.PassengerId == u.Id || c.DriverId == u.Id)).ExecuteDeleteAsync(ct);
     }
 }

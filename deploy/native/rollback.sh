@@ -7,6 +7,12 @@ check_release "$1"
 check_api_environment
 check_service_identity
 [[ -L /opt/podorozi/api && -L /var/www/podorozi ]] || die 'Expected the documented release symlinks.'
+# Earlier applications assume every conversation has a trip. They cannot safely
+# read or erase request threads after this schema has been enabled.
+active_release=$(dirname "$(readlink -f /opt/podorozi/api)")
+if grep -q '_RequestOfferConversations$' "$active_release/MIGRATIONS.txt" && ! grep -q '_RequestOfferConversations$' "$release/MIGRATIONS.txt"; then
+    die 'Rollback requires a release supporting request conversations. Do not run EF Down or delete messages; see docs/driver-offer-sprint.md.'
+fi
 # Keep the database and persistent key ring intact. Never run EF Down/restore here.
 install_assets "$release/web/assets"
 systemctl stop podorozi.service

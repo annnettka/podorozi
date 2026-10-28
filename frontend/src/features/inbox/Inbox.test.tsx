@@ -24,7 +24,7 @@ function Root({ path = '/', inbox = false }: { path?: string; inbox?: boolean })
 it('has four accessible primary destinations and a persisted-server unread badge', async () => {
   const read = vi.spyOn(api, 'readInbox'); render(<Root />); const nav = screen.getByRole('navigation', { name: 'Нижня навігація' });
   expect(within(nav).getAllByRole('link').map(a => a.getAttribute('href'))).toEqual(['/', '/my-trips', '/inbox', '/profile']);
-  expect(within(nav).getByText('Поїздки')).toBeTruthy(); expect(within(nav).getByText('Вхідні')).toBeTruthy(); expect(await within(nav).findByLabelText('Непрочитаних подій: 2')).toBeTruthy(); expect(read).not.toHaveBeenCalled();
+  expect(within(nav).getByText('Мої поїздки')).toBeTruthy(); expect(within(nav).getByText('Вхідні')).toBeTruthy(); expect(await within(nav).findByLabelText('Непрочитаних подій: 2')).toBeTruthy(); expect(read).not.toHaveBeenCalled();
   await userEvent.click(screen.getByRole('button', { name: 'Узгодити план' })); await waitFor(() => expect(within(nav).queryByLabelText(/Непрочитаних подій/)).toBeNull());
 });
 it('refreshes badges on focus and does not keep another account’s count', async () => {

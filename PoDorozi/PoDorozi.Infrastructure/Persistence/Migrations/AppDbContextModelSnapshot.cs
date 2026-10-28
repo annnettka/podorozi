@@ -183,20 +183,38 @@ namespace PoDorozi.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("DriverId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("PassengerId")
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("TripId")
+                    b.Property<string>("RequestOfferStatus")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid?>("RideRequestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("TripId")
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
 
+                    b.HasIndex("DriverId");
+
                     b.HasIndex("PassengerId");
+
+                    b.HasIndex("RideRequestId", "DriverId")
+                        .IsUnique();
 
                     b.HasIndex("TripId", "PassengerId")
                         .IsUnique();
 
-                    b.ToTable("Conversations");
+                    b.ToTable("Conversations", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Conversations_Context", "(\"TripId\" IS NOT NULL AND \"RideRequestId\" IS NULL AND \"DriverId\" IS NULL AND \"RequestOfferStatus\" IS NULL) OR (\"TripId\" IS NULL AND \"RideRequestId\" IS NOT NULL AND \"DriverId\" IS NOT NULL AND \"DriverId\" <> \"PassengerId\" AND \"RequestOfferStatus\" IS NOT NULL AND \"RequestOfferStatus\" IN ('Draft','Pending','Accepted','Rejected'))");
+                        });
                 });
 
             modelBuilder.Entity("PoDorozi.Domain.ExternalLogin", b =>
@@ -1082,19 +1100,32 @@ namespace PoDorozi.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("PoDorozi.Domain.Conversation", b =>
                 {
+                    b.HasOne("PoDorozi.Domain.User", "Driver")
+                        .WithMany()
+                        .HasForeignKey("DriverId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("PoDorozi.Domain.User", "Passenger")
                         .WithMany()
                         .HasForeignKey("PassengerId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("PoDorozi.Domain.RideRequest", "RideRequest")
+                        .WithMany()
+                        .HasForeignKey("RideRequestId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("PoDorozi.Domain.Trip", "Trip")
                         .WithMany()
                         .HasForeignKey("TripId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Driver");
 
                     b.Navigation("Passenger");
+
+                    b.Navigation("RideRequest");
 
                     b.Navigation("Trip");
                 });

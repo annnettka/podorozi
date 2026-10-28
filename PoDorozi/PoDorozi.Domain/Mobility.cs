@@ -42,12 +42,20 @@ public sealed class TripOffer
 public sealed class Conversation
 {
     public Guid Id { get; set; } = Guid.NewGuid();
-    public Guid TripId { get; set; }
-    public Trip Trip { get; set; } = null!;
+    public Guid? TripId { get; set; }
+    public Trip? Trip { get; set; }
+    // A request proposal uses the same private thread and messages, before a trip exists.
+    public Guid? RideRequestId { get; set; }
+    public RideRequest? RideRequest { get; set; }
+    public Guid? DriverId { get; set; }
+    public User? Driver { get; set; }
+    public RequestOfferStatus? RequestOfferStatus { get; set; }
     public Guid PassengerId { get; set; }
     public User Passenger { get; set; } = null!;
     public DateTimeOffset CreatedAt { get; set; }
 }
+// Acceptance permits discussion only. TripOffer remains the formal, capacity-checked booking offer.
+public enum RequestOfferStatus { Draft, Pending, Accepted, Rejected }
 public sealed class Message
 {
     public Guid Id { get; set; } = Guid.NewGuid();

@@ -11,7 +11,7 @@ import { Avatar, Loading } from '../ui/Primitives';
 
 const navigation = [
   { path: '/', label: 'Знайти поїздку', mobile: 'Пошук', icon: Compass },
-  { path: '/my-trips', label: 'Поїздки', mobile: 'Поїздки', icon: Route },
+  { path: '/my-trips', label: 'Мої поїздки', mobile: 'Мої поїздки', icon: Route },
   { path: '/inbox', label: 'Вхідні', mobile: 'Вхідні', icon: Inbox },
   { path: '/profile', label: 'Профіль', mobile: 'Профіль', icon: CircleUserRound },
 ];

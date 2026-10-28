@@ -36,6 +36,12 @@ public sealed class ConversationConfiguration : IEntityTypeConfiguration<Convers
         b.HasKey(x => x.Id); b.HasIndex(x => new { x.TripId, x.PassengerId }).IsUnique();
         b.HasOne(x => x.Trip).WithMany().HasForeignKey(x => x.TripId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne(x => x.Passenger).WithMany().HasForeignKey(x => x.PassengerId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(x => x.RideRequest).WithMany().HasForeignKey(x => x.RideRequestId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(x => x.Driver).WithMany().HasForeignKey(x => x.DriverId).OnDelete(DeleteBehavior.Restrict);
+        b.Property(x => x.RequestOfferStatus).HasConversion<string>().HasMaxLength(16);
+        b.HasIndex(x => new { x.RideRequestId, x.DriverId }).IsUnique();
+        b.ToTable("Conversations", t => t.HasCheckConstraint("CK_Conversations_Context",
+            "(\"TripId\" IS NOT NULL AND \"RideRequestId\" IS NULL AND \"DriverId\" IS NULL AND \"RequestOfferStatus\" IS NULL) OR (\"TripId\" IS NULL AND \"RideRequestId\" IS NOT NULL AND \"DriverId\" IS NOT NULL AND \"DriverId\" <> \"PassengerId\" AND \"RequestOfferStatus\" IS NOT NULL AND \"RequestOfferStatus\" IN ('Draft','Pending','Accepted','Rejected'))"));
     }
 }
 public sealed class MessageConfiguration : IEntityTypeConfiguration<Message>

@@ -69,6 +69,11 @@ public static class MobilityEndpoints
         member.MapGet("/offers/{id:guid}", async (Guid id, IBookingService svc, ClaimsPrincipal u, CancellationToken ct) => await svc.FindOffer(CurrentUser.Id(u), id, ct));
         member.MapPost("/offers/{id:guid}/{action}", async (Guid id, string action, IBookingService svc, ClaimsPrincipal u, CancellationToken ct) => action is "accept" or "reject" ? Results.Ok(await svc.Respond(CurrentUser.Id(u), id, action == "accept", ct)) : Results.BadRequest());
         member.MapPost("/conversations", async (ConversationInput input, ICommunicationService svc, ClaimsPrincipal u, CancellationToken ct) => await svc.Open(CurrentUser.Id(u), input, ct));
+        member.MapPost("/ride-requests/{id:guid}/conversation", async (Guid id, ICommunicationService svc, ClaimsPrincipal u, CancellationToken ct) => await svc.OpenRequest(CurrentUser.Id(u), id, ct));
+        member.MapPost("/conversations/{id:guid}/proposal/{action}", async (Guid id, string action, ICommunicationService svc, ClaimsPrincipal u, CancellationToken ct) => {
+            if (action is not ("accept" or "reject")) return Results.BadRequest();
+            await svc.RespondToRequest(CurrentUser.Id(u), id, action == "accept", ct); return Results.NoContent();
+        });
         member.MapGet("/conversations", async (int? page, ICommunicationService svc, ClaimsPrincipal u, CancellationToken ct) => await svc.Conversations(CurrentUser.Id(u), page ?? 1, ct));
         member.MapGet("/conversations/{id:guid}", async (Guid id, ICommunicationService svc, ClaimsPrincipal u, CancellationToken ct) => await svc.Conversation(CurrentUser.Id(u), id, ct));
         member.MapGet("/conversations/{id:guid}/messages", async (Guid id, int? page, ICommunicationService svc, ClaimsPrincipal u, CancellationToken ct) => await svc.Messages(CurrentUser.Id(u), id, page ?? 1, ct));

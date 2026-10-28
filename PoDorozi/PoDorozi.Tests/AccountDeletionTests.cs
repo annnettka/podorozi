@@ -38,6 +38,28 @@ public sealed class AccountDeletionTests(PostgresFixture fixture) : IDisposable
     {
         await using var db = fixture.Context(); return await new AccountRequests(db, new Clock(now ?? request.ProcessAfter!.Value.AddMinutes(1)), Config()).Process(Admin, request.Id, default);
     }
+    [PostgresFact] public async Task Request_proposal_history_is_anonymized_in_both_roles_and_pruned_after_both_leave()
+    {
+        var (p, pu) = await Actor(); var (d, du) = await Actor(); using var passenger = p; using var driver = d;
+        var input = TripInput();
+        var request = await Post<RideRequestDto>(p, "/ride-requests", new CreateRideRequestRequest(input.FromLocationId, input.ToLocationId, input.DepartureAt, 1, 0, "private request"));
+        var c = await Post<ConversationDto>(d, $"/ride-requests/{request.Id}/conversation", new { });
+        await Post<MessageDto>(d, $"/conversations/{c.Id}/messages", new MessageInput("private proposal", Guid.NewGuid()));
+        await Process(await Submit(p));
+        await using (var db = fixture.Context()) {
+            var history = await db.Conversations.SingleAsync(x => x.Id == c.Id);
+            Assert.NotEqual(pu.Id, history.PassengerId); Assert.Equal(du.Id, history.DriverId);
+            Assert.Empty(await db.Messages.Where(x => x.ConversationId == c.Id).ToListAsync());
+            Assert.True(await db.RideRequests.AnyAsync(x => x.Id == request.Id));
+        }
+        var details = (await d.GetFromJsonAsync<ConversationDetailsDto>($"/api/v1/conversations/{c.Id}"))!;
+        Assert.False(details.CanSend); Assert.Equal("Видалений користувач", details.Other.DisplayName);
+        await Process(await Submit(d));
+        await using var check = fixture.Context();
+        Assert.False(await check.Conversations.AnyAsync(x => x.Id == c.Id));
+        Assert.False(await check.RideRequests.AnyAsync(x => x.Id == request.Id));
+        Assert.False(await check.Users.AnyAsync(x => x.Id == pu.Id || x.Id == du.Id));
+    }
     [PostgresFact] public async Task Submission_requires_current_explicit_consent_and_is_private_idempotent_and_cancellable()
     {
         var (c, u) = await Actor(); using var client = c; var (o, _) = await Actor(); using var other = o;

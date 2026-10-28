@@ -15,7 +15,7 @@ it('returns the edit action to the actual search field without discarding typed 
   const scroll = vi.fn(); Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: scroll }); vi.stubGlobal('matchMedia', () => ({ matches: false }));
   vi.spyOn(api, 'locations').mockResolvedValue([{ id: 'from', name: 'Центр', area: 'Львів' }, { id: 'to', name: 'Сихів', area: 'Львів' }]); vi.spyOn(api, 'discoveryTrips').mockResolvedValue({ items: [], totalCount: 0, page: 1, pageSize: 12 }); vi.spyOn(api, 'nextTrip').mockResolvedValue(null);
   render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={['/?from=from&to=to&seats=2']}><DiscoveryProvider><HomePage /></DiscoveryProvider></MemoryRouter></QueryClientProvider>);
-  await userEvent.click(await screen.findByRole('button', { name: 'Змінити параметри пошуку' })); expect(document.activeElement?.id).toBe('search-from'); expect((screen.getByLabelText('Звідки') as HTMLSelectElement).value).toBe('from'); expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ block: 'center' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Змінити пошук' })); expect(document.activeElement?.id).toBe('search-from'); expect((screen.getByLabelText('Звідки') as HTMLSelectElement).value).toBe('from'); expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ block: 'center' }));
 });
 it('restores an edited search after returning while respecting a different shared URL', () => {
   const source = new URLSearchParams('from=old&seats=3'); saveSearchDraft(source, { from: 'edited', to: 'target', date: '', time: '12:30', seats: 3, comment: 'Приватне уточнення' });

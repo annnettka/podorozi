@@ -64,7 +64,7 @@ try {
     Copy-Item "$frontendWork/dist" "$stage/web" -Recurse
     Copy-Item deploy/native "$stage/ops" -Recurse
     New-Item -ItemType Directory "$stage/docs" | Out-Null
-    Copy-Item docs/production-ubuntu.md,docs/account-deletion.md,docs/osrm-operations.md,docs/telegram-auth-audit.md "$stage/docs"
+    Copy-Item docs/production-ubuntu.md,docs/account-deletion.md,docs/osrm-operations.md,docs/telegram-auth-audit.md,docs/driver-offer-sprint.md "$stage/docs"
     foreach ($file in Get-ChildItem "$stage/api" -Recurse -File) {
         if ($file.Name -match '^(appsettings\.Development\.json|secrets\.json|\.env.*|key-.*\.xml)$|\.(pfx|pem|key)$') {
             throw 'Unexpected development/secret file in API publish output. Artifact was not packaged.'

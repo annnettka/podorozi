@@ -12,7 +12,7 @@ beforeEach(() => { localStorage.clear(); state.preferredDistrict = 'Sykhivskyi';
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 function setup() { const q = new QueryClient({ defaultOptions: { queries: { retry: false } } }); return render(<QueryClientProvider client={q}><MemoryRouter><DiscoveryProvider><RoleSwitch /><Discovery filters={{}} /></DiscoveryProvider></MemoryRouter></QueryClientProvider>); }
 it('defaults to the saved origin district and sends all/search/chips to the server', async () => {
-  setup(); const user = userEvent.setup(); await screen.findByText('Знайдено: 0');
+  setup(); const user = userEvent.setup(); await screen.findByText('Поки немає поїздок за вашим маршрутом.');
   expect(api.discoveryTrips).toHaveBeenLastCalledWith(expect.objectContaining({ scope: 'mine', originDistrict: 'Sykhivskyi' }), expect.anything());
   await user.click(screen.getByRole('button', { name: 'Усі' }));
   await waitFor(() => expect(api.discoveryTrips).toHaveBeenLastCalledWith(expect.objectContaining({ scope: 'all', originDistrict: undefined }), expect.anything()));
@@ -29,4 +29,12 @@ it('shows honest citywide onboarding when no district is selected', async () => 
   state.preferredDistrict = null; setup(); expect(await screen.findByText(/Поки показуємо все місто/)).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Мій район' })).toBeNull();
   await waitFor(() => expect(api.discoveryTrips).toHaveBeenLastCalledWith(expect.objectContaining({ scope: 'all', originDistrict: undefined }), expect.anything()));
+});
+it('remembers an explicitly selected district and hides meaningless pagination', async () => {
+  const view = setup(); await userEvent.click(screen.getByRole('button', { name: 'Франківський' }));
+  await screen.findByText('Поки немає поїздок за вашим маршрутом.');
+  expect(screen.queryByText(/0 записів|Сторінка 1|Знайдено: 0/)).toBeNull();
+  view.unmount(); setup();
+  expect(screen.getByRole('button', { name: 'Франківський' }).getAttribute('aria-pressed')).toBe('true');
+  await waitFor(() => expect(api.discoveryTrips).toHaveBeenLastCalledWith(expect.objectContaining({ originDistrict: 'Frankivskyi' }), expect.anything()));
 });
