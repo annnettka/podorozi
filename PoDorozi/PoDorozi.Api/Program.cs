@@ -20,7 +20,8 @@ if (builder.Configuration.GetValue<bool>("DeploymentCheck"))
 }
 builder.Services.AddPersistentDataProtection(builder.Configuration);
 builder.Services.AddInfrastructure(builder.Configuration);
-builder.Services.AddProblemDetails();
+builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = context =>
+    context.ProblemDetails.Extensions["traceId"] = context.HttpContext.TraceIdentifier);
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddOpenApi();
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow);
@@ -50,6 +51,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
 });
 builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 32768);
 var app = builder.Build();
+app.Use(AuthenticationDiagnostics.Correlate);
 app.UseForwardedHeaders();
 app.UseExceptionHandler();
 app.UseStatusCodePages(async context =>
@@ -93,11 +95,13 @@ app.MapHealthChecks("/health/routing",new Microsoft.AspNetCore.Diagnostics.Healt
 var api = app.MapGroup("/api/v1");
 api.MapPost("/auth/telegram", async (TelegramAuthRequest input, IIdentityService identity, ISessionService sessions, HttpContext ctx, CancellationToken ct) =>
 {
-    if (string.IsNullOrWhiteSpace(input.InitData) || input.InitData.Length > 16384) throw new IdentityRejectedException();
+    if (string.IsNullOrWhiteSpace(input.InitData)) throw new IdentityRejectedException(stage: "init_data");
+    if (input.InitData.Length > 16384) throw new IdentityRejectedException(stage: "format");
     var profile = await identity.SignIn(input.InitData, ct);
     if (ctx.Request.Cookies[SessionCookie.Name(app.Environment, ctx.Request.IsHttps)] is { } previous) await sessions.Revoke(previous, ct);
     var ticket = await sessions.Create(profile.Id, ct);
     SessionCookie.Write(ctx, app.Environment, ticket);
+    AuthenticationDiagnostics.Write(ctx, "AUTH_SESSION_ISSUED", "session", false);
     return Results.Ok(profile);
 }).RequireRateLimiting("auth");
 api.MapPost("/auth/refresh", async (ISessionService sessions, HttpContext ctx, CancellationToken ct) =>

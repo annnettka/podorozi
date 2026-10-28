@@ -1,5 +1,7 @@
 # ПоДорозі · Sprint 3
 
+Telegram production login: [authentication audit, safe diagnostics, release and verification](docs/telegram-auth-audit.md). Production sign-in is not considered verified until a real Telegram launch succeeds; no authentication bypass is provided.
+
 Production on Ubuntu 24.04: [native systemd/Nginx deployment for podorozi.online](docs/production-ubuntu.md), including Windows publish/upload commands, protected configuration, reviewed PostgreSQL migrations, backup and code rollback. Existing Docker/tunnel recipes remain alternatives, not prerequisites for this deployment.
 
 Спільні поїздки Львовом і поруч. React + TypeScript + Vite, ASP.NET Core **.NET 10**, EF Core 10 / Npgsql, PostgreSQL. The existing solution and all four original project names are preserved; the test project is added to that solution.

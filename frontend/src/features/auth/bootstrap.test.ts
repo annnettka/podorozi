@@ -11,7 +11,7 @@ describe('authentication state bootstrap', () => {
   });
   it('validates raw Telegram data and shares only concurrent initial login', async () => {
     const login = vi.fn().mockResolvedValue(profile); const me = vi.fn().mockResolvedValue(profile); const bootstrap = createAuthBootstrap({ me, login }, { kind: 'telegram', initData: 'signed-raw' });
-    const results = await Promise.all([bootstrap(), bootstrap()]); expect(results).toEqual([profile, profile]); expect(login).toHaveBeenCalledTimes(1); expect(login).toHaveBeenCalledWith('signed-raw');
+    const results = await Promise.all([bootstrap(), bootstrap()]); expect(results).toEqual([profile, profile]); expect(login).toHaveBeenCalledTimes(1); expect(login).toHaveBeenCalledWith('signed-raw', expect.objectContaining({ correlationId: expect.stringMatching(/^[a-f0-9]{32}$/) }));
     await bootstrap(); expect(login).toHaveBeenCalledTimes(2);
   });
   it('uses an existing server-authenticated session only for expired signed launch data', async () => {
@@ -34,5 +34,13 @@ describe('authentication state bootstrap', () => {
   it('reports when login succeeds but the browser does not retain the session cookie', async () => {
     const login = vi.fn().mockResolvedValue(profile); const me = vi.fn().mockRejectedValue(new ApiError(401, 'Увійдіть'));
     await expect(createAuthBootstrap({ login, me }, { kind: 'telegram', initData: 'signed' })()).rejects.toMatchObject({ code: 'session_unavailable' });
+  });
+  it('distinguishes a profile outage from a lost session cookie', async () => {
+    const login = vi.fn().mockResolvedValue(profile); const me = vi.fn().mockRejectedValue(new ApiError(503, 'Сервіс недоступний'));
+    await expect(createAuthBootstrap({ login, me }, { kind: 'telegram', initData: 'signed' })()).rejects.toMatchObject({ diagnosticCode: 'PROFILE_LOAD_FAILED', status: 503 });
+  });
+  it('does not use another cookie-backed identity when the login/profile IDs differ', async () => {
+    const login = vi.fn().mockResolvedValue(profile); const me = vi.fn().mockResolvedValue({ ...profile, id: 'different' });
+    await expect(createAuthBootstrap({ login, me }, { kind: 'telegram', initData: 'signed' })()).rejects.toMatchObject({ diagnosticCode: 'SESSION_COOKIE_REJECTED' });
   });
 });

@@ -5,9 +5,9 @@ import { useAuth } from '../../features/auth/AuthProvider';
 import { platform } from '../../platform';
 
 export function Avatar({ name, src, large = false }: { name: string; src?: string | null; large?: boolean }) {
-  const [failed, setFailed] = useState(false);
+  const [failedSrc, setFailedSrc] = useState<string | null>();
   return <span className={`avatar ${large ? 'avatar-large' : ''}`}>
-    {src && !failed ? <img src={src} alt={name} referrerPolicy="no-referrer" onError={() => setFailed(true)} /> : name.trim().split(/\s+/).slice(0, 2).map(n => n[0]).join('')}
+    {src && src !== failedSrc ? <img src={src} alt={name} referrerPolicy="no-referrer" onError={() => setFailedSrc(src)} /> : name.trim().split(/\s+/).slice(0, 2).map(n => n[0]).join('')}
   </span>;
 }
 export function Loading({ label = 'Завантажуємо…' }: { label?: string }) {
@@ -20,7 +20,7 @@ export function EmptyState({ title, description, children, compact = false }: { 
   return <div className={`empty-state ${compact ? 'empty-compact' : ''}`}><span className="empty-icon"><Route size={30} strokeWidth={1.4} /></span><h3>{title}</h3><p>{description}</p>{children}</div>;
 }
 export function AuthGate({ children }: { children: ReactNode }) {
-  const { user, loading, error, status, errorCode, login, completedDeletion, acknowledgeDeletion } = useAuth();
+  const { user, loading, error, status, errorCode, diagnostic, login, completedDeletion, acknowledgeDeletion } = useAuth();
   const [completionError, setCompletionError] = useState(''); const [creating, setCreating] = useState(false);
   if (loading) return <Loading label="Перевіряємо обліковий запис…" />;
   if (completedDeletion) return <section className="auth-gate"><h2>Акаунт видалено</h2><p>Сервер підтвердив завершення обробки. Персональний профіль, Telegram-прив’язку й сесії видалено. У спільній історії залишилися лише структурні записи без зв’язку з вашим акаунтом.</p><p>Повторний вхід створить новий акаунт.</p><button className="button secondary" disabled={creating} onClick={async () => { setCreating(true); setCompletionError(''); try { await acknowledgeDeletion(); } catch (e) { setCompletionError(e instanceof Error ? e.message : 'Не вдалося продовжити. Спробуйте ще раз.'); } finally { setCreating(false); } }}>Створити новий акаунт</button>{completionError && <p className="form-error" role="alert">{completionError}</p>}</section>;
@@ -29,6 +29,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const appUrl = configuredUrl && /^https:\/\/t\.me\/[a-zA-Z0-9_/?=&-]+$/.test(configuredUrl) ? configuredUrl : null;
   return <section className="auth-gate"><span className="empty-icon"><Send size={28} /></span><p className="eyebrow">{status === 'expired' ? 'ЧАС ОНОВИТИ ВХІД' : 'ВАШ ОБЛІКОВИЙ ЗАПИС'}</p><h2>{platform.kind === 'telegram' ? 'Повернімося до ваших планів' : 'Знайомимося в Telegram'}</h2><p>Вхід потрібен для публікації запитів і поїздок. Переглядати пропозиції водіїв можна без облікового запису.</p>
     {error && <p className="form-error" role="alert">{error}</p>}
+    {error && diagnostic?.correlationId && <p className="field-hint">Код звернення: {diagnostic.correlationId}</p>}
+    {import.meta.env.DEV && diagnostic && <details className="field-hint"><summary>Діагностика входу · лише розробка</summary><code>{diagnostic.code}</code></details>}
     {errorCode === 'origin_not_allowed' && <p className="notice">Скористайтеся актуальною кнопкою в меню бота. {import.meta.env.DEV && 'Для розробника: перезапустіть Vite та API й перевірте HTTPS-тунель.'}</p>}
     {platform.kind === 'browser' && error && <button className="button secondary" onClick={() => void login()}>Повторити перевірку</button>}
     {platform.kind === 'telegram' && platform.close && <button className="button secondary" onClick={() => platform.close?.()}>Закрити застосунок</button>}

@@ -72,9 +72,12 @@ public interface ISessionService
     Task<SessionTicket?> Refresh(string token, CancellationToken ct);
     Task Revoke(string token, CancellationToken ct);
 }
-public sealed class IdentityRejectedException(string code = "telegram_data_invalid")
+public sealed class IdentityRejectedException(string code = "telegram_data_invalid", string stage = "signature")
     : Exception(code == "telegram_data_expired" ? "Дані входу застаріли. Закрийте й знову відкрийте міні-застосунок через меню бота."
         : "Не вдалося підтвердити дані Telegram. Відкрийте застосунок знову.")
 {
     public string Code { get; } = code;
+    public string Stage { get; } = stage;
+    public string DiagnosticCode => Stage.StartsWith("auth_date", StringComparison.Ordinal) ? "TELEGRAM_AUTH_EXPIRED" : Stage == "init_data" ? "TELEGRAM_INIT_DATA_MISSING" : "TELEGRAM_SIGNATURE_INVALID";
 }
+public sealed class TelegramConfigurationException() : Exception("Telegram authentication is temporarily unavailable.");

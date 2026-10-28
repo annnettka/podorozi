@@ -2,24 +2,40 @@ import type { AccountDeletion, ConversationDetails, InboxItem, InboxSummary, Jou
 
 import type { ActiveTrip, JoinInput, RoadPlan, RouteMatchInput, RouteMatches, RoutingCapabilities, Waypoint } from '../shared/roadTypes';
 import type { GeoPoint } from '../shared/types';
+import { correlationId, safeCorrelation, safeDiagnostic } from '../shared/authDiagnostics';
+import type { AuthDiagnosticCode } from '../shared/authDiagnostics';
+export interface AuthRequestContext { correlationId: string; timeoutMs?: number; authenticatedAttempt?: boolean }
 export class ApiError extends Error {
-  constructor(public status: number, message: string, public errors?: Record<string, string[]>, public code?: string) { super(message); }
+  constructor(public status: number, message: string, public errors?: Record<string, string[]>, public code?: string, public traceId?: string, public diagnosticCode?: AuthDiagnosticCode) { super(message); }
 }
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+async function request<T>(path: string, options: RequestInit = {}, context?: AuthRequestContext): Promise<T> {
   let response: Response;
+  const requestId = safeCorrelation(context?.correlationId) ?? correlationId();
+  const controller = context?.timeoutMs ? new AbortController() : undefined;
+  const timeout = controller ? setTimeout(() => controller.abort(), context!.timeoutMs) : undefined;
   try {
-    response = await fetch(`/api/v1${path}`, { ...options, credentials: 'same-origin', headers: {
+    response = await fetch(`/api/v1${path}`, { ...options, signal: controller?.signal ?? options.signal, credentials: 'same-origin', headers: {
+      'X-Correlation-ID': requestId,
+      ...(context?.authenticatedAttempt ? { 'X-PoDorozi-Auth-Attempt': '1' } : {}),
       Accept: 'application/json', ...(options.body ? { 'Content-Type': 'application/json' } : {}),
       ...(import.meta.env.DEV && typeof window !== 'undefined' && ['.ngrok-free.app', '.ngrok-free.dev', '.ngrok.app', '.ngrok.io'].some(s => window.location.hostname.endsWith(s)) ? { 'ngrok-skip-browser-warning': '1' } : {}),
       ...(options.method && options.method !== 'GET' ? { 'X-PoDorozi': '1' } : {}), ...options.headers,
     } });
-  } catch { throw new ApiError(0, 'Не вдалося з’єднатися із сервісом. Перевірте інтернет і спробуйте ще раз.'); }
+  } catch {
+    if (timeout !== undefined) clearTimeout(timeout);
+    throw new ApiError(0, 'Не вдалося з’єднатися із сервісом. Перевірте інтернет і спробуйте ще раз.', undefined, undefined, requestId);
+  }
+  const traceId = safeCorrelation(response.headers.get('X-Correlation-ID')) ?? requestId;
+  try {
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
-    throw new ApiError(response.status, body.title ?? 'Сервіс тимчасово недоступний. Спробуйте пізніше.', body.errors, body.code);
+    throw new ApiError(response.status, body.title ?? 'Сервіс тимчасово недоступний. Спробуйте пізніше.', body.errors, body.code, traceId, safeDiagnostic(body.diagnosticCode));
   }
-  return response.status === 204 ? undefined as T : response.json() as Promise<T>;
+  try { return response.status === 204 ? undefined as T : await response.json() as T; }
+  catch { throw new ApiError(502, 'Не вдалося прочитати відповідь сервісу. Спробуйте ще раз.', undefined, undefined, traceId); }
+  } finally { if (timeout !== undefined) clearTimeout(timeout); }
 }
+const authContext = (context?: AuthRequestContext) => ({ ...context, correlationId: context?.correlationId ?? correlationId(), timeoutMs: context?.timeoutMs ?? 10000 });
 function query(filters: TripFilters) {
   const params = new URLSearchParams();
   Object.entries(filters).forEach(([key, value]) => { if (value !== undefined && value !== '') params.set(key, String(value)); });
@@ -41,7 +57,7 @@ export const api = {
   deletionImpact: () => request<import('../shared/types').DeletionImpact>('/users/me/deletion-impact'),
   requestDeletion: (reason: string) => request<AccountDeletion>('/users/me/deletion-request', { method: 'POST', body: JSON.stringify({ reason: reason.trim() || null, confirmed: true, policyVersion: '2026-10-27' }) }),
   cancelDeletion: () => request<AccountDeletion>('/users/me/deletion-request/cancel', { method: 'POST' }),
-  deletionStatus: () => request<AccountDeletion | null>('/account-deletion/status'),
+  deletionStatus: (context?: AuthRequestContext) => request<AccountDeletion | null>('/account-deletion/status', {}, authContext(context)),
   dismissDeletionReceipt: () => request<void>('/account-deletion/receipt/dismiss', { method: 'POST' }),
   deletionAdminAccess: () => request<{ allowed: boolean }>('/admin/account-deletions/access'),
   deletionQueue: () => request<AccountDeletion[]>('/admin/account-deletions'),
@@ -76,9 +92,9 @@ export const api = {
   sendMessage: (id: string, text: string, submissionKey: string) => request<Message>(`/conversations/${encodeURIComponent(id)}/messages`, { method: 'POST', body: JSON.stringify({ text, submissionKey }) }),
   notifications: (page = 1) => request<Page<Notification>>(`/notifications?page=${page}`),
   readNotification: (id: string) => request<void>(`/notifications/${encodeURIComponent(id)}/read`, { method: 'POST' }),
-  me: () => request<Profile>('/users/me'),
-  login: (initData: string) => request<Profile>('/auth/telegram', { method: 'POST', body: JSON.stringify({ initData }) }),
-  refresh: () => request<void>('/auth/refresh', { method: 'POST' }),
+  me: (context?: AuthRequestContext) => request<Profile>('/users/me', {}, authContext(context)),
+  login: (initData: string, context?: AuthRequestContext) => request<Profile>('/auth/telegram', { method: 'POST', body: JSON.stringify({ initData }) }, authContext(context)),
+  refresh: (context?: AuthRequestContext) => request<void>('/auth/refresh', { method: 'POST' }, authContext(context)),
   logout: () => request<void>('/auth/logout', { method: 'POST' }),
   locations: (signal?: AbortSignal) => request<Location[]>('/locations', { signal }),
   trips: (filters: TripFilters, signal?: AbortSignal) => request<Page<Trip>>(`/trips?${query(filters)}`, { signal }),

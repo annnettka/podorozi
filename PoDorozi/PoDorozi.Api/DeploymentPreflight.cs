@@ -38,6 +38,13 @@ public static class DeploymentPreflight
             command.Parameters.AddWithValue("role", role!);
             if (await command.ExecuteScalarAsync() is not true) throw new InvalidOperationException();
             Console.WriteLine("Deployment configuration and database identity verified; no data was changed.");
+            if (configuration.GetValue<bool>("CheckTelegramBot"))
+            {
+                using var http = new HttpClient();
+                var bot = await TelegramBotPreflight.Check(configuration, http);
+                Console.WriteLine($"Telegram bot check: code={bot.Code} stage={bot.Stage}");
+                if (!bot.Success) return 1;
+            }
             return 0;
         }
         catch (Exception)

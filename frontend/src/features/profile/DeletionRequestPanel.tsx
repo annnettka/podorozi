@@ -10,7 +10,7 @@ export function DeletionRequestPanel() {
   const { user, login } = useAuth(); const cache = useQueryClient();
   const [confirm, setConfirm] = useState(false); const [checked, setChecked] = useState(false); const [reason, setReason] = useState('');
   const q = useQuery({ queryKey: ['deletion-request', user?.id], queryFn: api.deletionRequest, refetchInterval: 30_000, retry: false });
-  const receipt = useQuery({ queryKey: ['deletion-receipt'], queryFn: api.deletionStatus, enabled: q.error instanceof ApiError && q.error.status === 401, retry: false });
+  const receipt = useQuery({ queryKey: ['deletion-receipt'], queryFn: () => api.deletionStatus(), enabled: q.error instanceof ApiError && q.error.status === 401, retry: false });
   const impact = useQuery({ queryKey: ['deletion-impact', user?.id], queryFn: api.deletionImpact, enabled: confirm, staleTime: 0 });
   const success = (result: AccountDeletion) => { cache.setQueryData(['deletion-request', user?.id], result); setConfirm(false); setChecked(false); setReason(''); void cache.invalidateQueries({ queryKey: ['deletion-impact', user?.id] }); };
   const submit = useMutation({ mutationFn: () => api.requestDeletion(reason), onSuccess: success });

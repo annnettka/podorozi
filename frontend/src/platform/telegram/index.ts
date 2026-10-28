@@ -1,7 +1,8 @@
 import type { Platform } from '../types';
+import { telegramLaunchExpected } from './launch';
 interface Insets { top: number; bottom: number; left: number; right: number }
 interface TelegramWebApp {
-  initData: string; initDataUnsafe?: { user?: { first_name?: string } }; viewportHeight: number;
+  initData: string; platform?: string; viewportHeight: number;
   safeAreaInset?: Insets; contentSafeAreaInset?: Insets;
   ready(): void; expand(): void; isVersionAtLeast(version: string): boolean;
   close(): void; openTelegramLink?(url: string): void;
@@ -13,9 +14,9 @@ interface TelegramWebApp {
 declare global { interface Window { Telegram?: { WebApp?: TelegramWebApp } } }
 export function telegramPlatform(): Platform | null {
   const app = window.Telegram?.WebApp;
-  if (!app?.initData) return null;
+  if (!app || !telegramLaunchExpected()) return null;
   return {
-    kind: 'telegram', initData: app.initData,
+    kind: 'telegram', get initData() { return app.initData; },
     close: () => app.close(),
     initialize() {
       app.ready(); app.expand();
